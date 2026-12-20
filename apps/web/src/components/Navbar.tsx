@@ -46,6 +46,16 @@ export function Navbar() {
               >
                 Profile
               </Link>
+              <Link
+                to="/resumes"
+                className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
+                  path === '/resumes'
+                    ? 'bg-slate-800 text-white'
+                    : 'text-slate-300 hover:bg-slate-900 hover:text-white'
+                }`}
+              >
+                Resumes
+              </Link>
               <button
                 type="button"
                 onClick={handleLogout}

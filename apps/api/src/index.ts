@@ -1,5 +1,6 @@
 import {
   MongooseRefreshTokenRepository,
+  MongooseResumeRepository,
   MongooseUserProfileRepository,
   MongooseUserRepository,
   connectDatabase,
@@ -7,12 +8,14 @@ import {
   getDatabaseReadiness,
 } from '@applymate/database';
 import { createLogger } from '@applymate/logger';
-import { assertProductionApiEnv, parseApiEnv } from '@applymate/validation';
+import { B2S3StorageClient } from '@applymate/storage';
+import { assertProductionApiEnv, isB2Configured, parseApiEnv } from '@applymate/validation';
 import { createApp } from './app.js';
 import { AuthService } from './auth/auth.service.js';
 import { BcryptPasswordHasher } from './auth/password.js';
 import type { TokenConfig } from './auth/tokens.js';
 import { ProfileService } from './profile/profile.service.js';
+import { ResumeService } from './resumes/resume.service.js';
 
 const APP_VERSION = '0.1.0';
 
@@ -70,13 +73,41 @@ async function main(): Promise<void> {
     );
   }
 
+  let phase2: Parameters<typeof createApp>[0]['phase2'];
+  const storageConfigured = isB2Configured(env);
+  if (phase1 && env.B2_ENDPOINT && env.B2_BUCKET && env.B2_KEY_ID && env.B2_APPLICATION_KEY) {
+    const storageClient = new B2S3StorageClient({
+      endpoint: env.B2_ENDPOINT,
+      bucket: env.B2_BUCKET,
+      keyId: env.B2_KEY_ID,
+      applicationKey: env.B2_APPLICATION_KEY,
+      ...(env.B2_REGION ? { region: env.B2_REGION } : {}),
+    });
+    phase2 = {
+      resumeService: new ResumeService({
+        resumeRepository: new MongooseResumeRepository(),
+        storageClient,
+        logger,
+        uploadUrlTtlSeconds: env.RESUME_UPLOAD_URL_TTL_SECONDS,
+        downloadUrlTtlSeconds: env.RESUME_DOWNLOAD_URL_TTL_SECONDS,
+      }),
+    };
+  } else if (phase1 && !storageConfigured) {
+    logger.warn(
+      { event: 'storage.not_configured' },
+      'Backblaze B2 environment variables are incomplete; resume endpoints are disabled',
+    );
+  }
+
   const allowedOrigins = [env.PUBLIC_APP_URL, env.API_BASE_URL];
   const app = createApp({
     logger,
     version: APP_VERSION,
     allowedOrigins,
     getDatabaseStatus: () => getDatabaseReadiness(dbConfigured),
+    getStorageStatus: () => (storageConfigured ? 'ok' : 'not_configured'),
     ...(phase1 ? { phase1 } : {}),
+    ...(phase2 ? { phase2 } : {}),
   });
 
   const server = app.listen(env.PORT, () => {
@@ -85,6 +116,7 @@ async function main(): Promise<void> {
         port: env.PORT,
         nodeEnv: env.NODE_ENV,
         phase1Enabled: Boolean(phase1),
+        phase2Enabled: Boolean(phase2),
       },
       'ApplyMate API started',
     );

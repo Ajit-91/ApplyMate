@@ -1,7 +1,9 @@
 import {
+  ALLOWED_RESUME_MIME_TYPES,
   API_ERROR_CODES,
   FIELD_SENSITIVITIES,
   HEALTH_STATUSES,
+  MAX_RESUME_SIZE_BYTES,
   READINESS_CHECK_STATUSES,
   SERVICE_NAMES,
 } from '@applymate/shared-types';
@@ -85,9 +87,12 @@ export const apiEnvSchema = z.object({
   GEMINI_API_KEY: optionalNonEmptyString,
   GEMINI_MODEL: optionalNonEmptyString,
   B2_ENDPOINT: optionalUrlString,
+  B2_REGION: optionalNonEmptyString,
   B2_BUCKET: optionalNonEmptyString,
   B2_KEY_ID: optionalNonEmptyString,
   B2_APPLICATION_KEY: optionalNonEmptyString,
+  RESUME_UPLOAD_URL_TTL_SECONDS: intFromEnv(300, 60, 900),
+  RESUME_DOWNLOAD_URL_TTL_SECONDS: intFromEnv(120, 30, 600),
   WORKER_SERVICE_TOKEN: optionalNonEmptyString,
   REMOTE_VIEW_ENABLED: booleanFromEnv.default(false),
 });
@@ -376,3 +381,103 @@ export const patchProfileRequestSchema = z
   });
 
 export type PatchProfileRequest = z.infer<typeof patchProfileRequestSchema>;
+
+// ---- Phase 2: Resume validation schemas & helpers ----
+
+const PDF_MAGIC_BYTES = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]); // "%PDF-"
+
+export function hasPdfMagicBytes(bytes: Uint8Array): boolean {
+  if (bytes.length < PDF_MAGIC_BYTES.length) {
+    return false;
+  }
+  for (let i = 0; i < PDF_MAGIC_BYTES.length; i += 1) {
+    if (bytes[i] !== PDF_MAGIC_BYTES[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function sanitizeDisplayFilename(raw: string): string {
+  // Take only the basename across both POSIX and Windows separators, strip control/unsafe chars.
+  const withoutPath = raw.split(/[/\\]/).pop() ?? 'resume.pdf';
+  let cleaned = '';
+  for (const ch of withoutPath) {
+    const code = ch.charCodeAt(0);
+    if (code < 0x20 || code === 0x7f || '"<>:|?*'.includes(ch)) {
+      cleaned += '_';
+    } else {
+      cleaned += ch;
+    }
+  }
+  const trimmed = cleaned.trim();
+  if (!trimmed) {
+    return 'resume.pdf';
+  }
+  return trimmed.slice(0, 180);
+}
+
+export function isB2Configured(env: ApiEnv): boolean {
+  return Boolean(env.B2_ENDPOINT && env.B2_BUCKET && env.B2_KEY_ID && env.B2_APPLICATION_KEY);
+}
+
+export const resumeIdSchema = z
+  .string()
+  .trim()
+  .min(1, 'Resume ID is required.')
+  .max(64, 'Invalid resume ID.')
+  .regex(/^[a-zA-Z0-9_-]+$/, 'Invalid resume ID format.');
+
+export const resumeUploadIntentSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, 'Resume name is required.')
+      .max(120, 'Resume name must not exceed 120 characters.'),
+    originalFilename: z
+      .string()
+      .trim()
+      .min(1, 'Filename is required.')
+      .max(200, 'Filename must not exceed 200 characters.')
+      .refine((value) => !value.includes('..'), {
+        message: 'Filename must not contain path traversal segments.',
+      })
+      .refine((value) => value.toLowerCase().endsWith('.pdf'), {
+        message: 'Only PDF resumes (.pdf) are supported.',
+      }),
+    mimeType: z.enum(ALLOWED_RESUME_MIME_TYPES),
+    size: z
+      .number()
+      .int('File size must be an integer number of bytes.')
+      .min(1, 'Resume file cannot be empty.')
+      .max(MAX_RESUME_SIZE_BYTES, 'Resume file must not exceed 5 MB.'),
+  })
+  .strict();
+
+export type ResumeUploadIntentRequest = z.infer<typeof resumeUploadIntentSchema>;
+
+export const resumeCompleteSchema = z
+  .object({
+    resumeId: resumeIdSchema,
+  })
+  .strict();
+
+export type ResumeCompleteRequest = z.infer<typeof resumeCompleteSchema>;
+
+export const resumePatchSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1, 'Resume name cannot be empty.')
+      .max(120, 'Resume name must not exceed 120 characters.')
+      .optional(),
+    isDefault: z.boolean().optional(),
+  })
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one field must be provided.',
+  });
+
+export type ResumePatchRequest = z.infer<typeof resumePatchSchema>;

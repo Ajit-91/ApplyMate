@@ -16,6 +16,7 @@
     "@applymate/field-registry": "0.1.0",
     "@applymate/logger": "0.1.0",
     "@applymate/shared-types": "0.1.0",
+    "@applymate/storage": "0.1.0",
     "@applymate/validation": "0.1.0",
     "bcryptjs": "^3.0.2",
     "cookie-parser": "^1.4.7",

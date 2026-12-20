@@ -9,7 +9,7 @@
 | MongoDB client | Mongoose ODM (`^9.13.6`) | Wrapped behind repository interfaces in `@applymate/database` |
 | API versioning | `/api/v1/*` | Auth and profile endpoints versioned under `/api/v1` |
 | AI | Gemini first, provider abstraction | Free quotas may change |
-| Resume | No parsing; upload only | Private Backblaze B2 |
+| Resume | No parsing; PDF only (max 5 MB) | Direct presigned upload/download to private Backblaze B2 via S3 SDK (`@aws-sdk/client-s3`) |
 | Browser | Playwright + Chromium | One active session initially |
 | Browser VM | Oracle Ubuntu, 1 GB RAM | Benchmark and enforce limits |
 | Remote view | Xvfb + x11vnc + noVNC + websockify prototype | Optional, not guaranteed to fit |

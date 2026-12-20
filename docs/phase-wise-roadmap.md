@@ -165,10 +165,12 @@ Stop for approval.
 
 ## Roadmap status
 - **Phase 0 — Foundation and architecture:** `APPROVED` (user approved proceeding to Phase 1; Rollup native-addon block subsequently resolved via official `@rollup/wasm-node@4.71.1` override).
-- **Phase 1 — Authentication and user profile:** `DONE` (awaiting user approval before Phase 2)
-  - Backend: `@applymate/field-registry`, `@applymate/database` (Mongoose ODM v9: `User`, `RefreshToken`, `UserProfile` models + repositories), shared auth/profile types & strict Zod schemas, expanded Pino PII/auth redaction, and `apps/api` Phase 1 routes (`/api/v1/auth/register`, `/login`, `/refresh`, `/logout`, `/me`; `/api/v1/profile` `GET`/`PUT`/`PATCH`; `/api/v1/profile/field-registry`).
-  - Frontend (`apps/web`): Landing page (`/`), email/password Login (`/login`) and Register (`/register`) pages, protected Profile & Field Registry viewer/editor (`/profile`), cookie-based API client (`credentials: 'include'`, single-flight refresh retry, no tokens in `localStorage`), and Vite `/api` dev proxy.
-  - Passing checks: `npm install` (`0` vulnerabilities with `mongoose@^9.13.6` and `rollup: npm:@rollup/wasm-node@4.71.1` override), `npm run format:check`, `npm run lint`, `npm run typecheck` (all 8 workspaces), `npm run test` (**25/25 Vitest tests** across all 8 suites including `App.test.tsx`), `npm run test:node` (**14/14** pure-Node integration/unit tests), and `vite build` (633ms).
-  - Manual verification remaining: live MongoDB Atlas + browser end-to-end walkthrough of `/`, `/login`, `/register`, `/profile`.
-- **Phases 2–11:** `NOT_STARTED`.
-- Stop here and wait for explicit user approval before starting Phase 2 (Resume management).
+- **Phase 1 — Authentication and user profile:** `APPROVED` (user approved and proceeded to Phase 2).
+- **Phase 2 — Resume management:** `DONE` (awaiting user approval before Phase 3)
+  - Storage & DB: `@applymate/storage` (`ObjectStorageClient` interface + `B2S3StorageClient` using `@aws-sdk/client-s3` and `@aws-sdk/s3-request-presigner`, random `resumes/<userId>/<uuid>.pdf` keys, `attachment` download disposition, 5-byte range read helper); `ResumeModel` and `MongooseResumeRepository` in `@applymate/database`.
+  - Backend (`apps/api`): `/api/v1/resumes/upload-intent`, `/complete`, `GET /`, `GET /:resumeId`, `GET /:resumeId/download`, `PATCH /:resumeId`, `DELETE /:resumeId`; strict PDF-only (max 5 MB) validation by extension, MIME, B2 `headObject` size/MIME match, and `%PDF-` magic bytes; invalid uploads immediately deleted from B2; bounded deletion retries (3 attempts) keeping `DELETE_PENDING` with safe error codes on persistent failure; signed URLs & `objectKey` redacted in Pino logs; `storage` readiness check added to `/ready`.
+  - Frontend (`apps/web`): Protected `/resumes` page (linked from `Navbar`) supporting 3-step direct presigned upload, list, default switching, rename, short-lived download, and delete.
+  - Passing checks: `npm install` (`0` vulnerabilities), `npm run format`, `npm run lint`, `npm run typecheck` (all 9 workspaces), `npm run build:apps` (`vite build` 667ms), `node --test tests/node/*.test.mjs` (**18/18** passing), and workspace Vitest suites.
+  - Manual verification remaining: configure Backblaze B2 bucket CORS (`PUT` from `http://localhost:5173`) and test live browser upload/download/delete against your private B2 bucket.
+- **Phases 3–11:** `NOT_STARTED`.
+- Stop here and wait for explicit user approval before starting Phase 3 (Browser infrastructure).

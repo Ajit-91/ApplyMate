@@ -24,11 +24,12 @@ applymate/
 │   ├── browser-worker/   # Worker scaffold (Phase 0: env validation + startup health; no Playwright yet)
 │   └── web/              # React + TypeScript + Tailwind CSS (Vite): landing, auth, and profile UI
 ├── packages/
-│   ├── shared-types/     # Runtime-independent shared contracts (health, errors, auth, profile, registry)
-│   ├── validation/       # Zod schemas for env, envelopes, auth, and profile CRUD
-│   ├── logger/           # Pino logger factory with mandatory secret/PII redaction
+│   ├── shared-types/     # Runtime-independent shared contracts (health, errors, auth, profile, registry, resumes)
+│   ├── validation/       # Zod schemas for env, envelopes, auth, profile CRUD, and resume validation
+│   ├── logger/           # Pino logger factory with mandatory secret/PII/signed-URL redaction
 │   ├── field-registry/   # Policy-controlled profile key allowlist and AI-sharing rules
-│   └── database/         # Mongoose ODM connection, models (User, RefreshToken, UserProfile), repositories
+│   ├── storage/          # Private Backblaze B2 S3-compatible presigned storage client
+│   └── database/         # Mongoose ODM connection, models (User, RefreshToken, UserProfile, Resume), repositories
 ├── tests/                # Root Vitest smoke test and pure-Node test suite (tests/node/*.test.mjs)
 ├── .github/workflows/    # GitHub Actions CI smoke workflow
 ├── docs/                 # Authoritative project documentation and roadmap
@@ -48,11 +49,13 @@ applymate/
 - `/login` — Email/password sign-in
 - `/register` — Email/password account creation (12-char min / 72-byte max)
 - `/profile` — Protected structured profile editor and read-only Field Registry policy viewer
+- `/resumes` — Protected PDF resume upload, list, default selection, rename, short-lived download, and delete
 
-## API Endpoints (Through Phase 1)
+## API Endpoints (Through Phase 2)
 - `GET /health`, `GET /ready`
 - `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`
 - `GET /api/v1/profile`, `PUT /api/v1/profile`, `PATCH /api/v1/profile`, `GET /api/v1/profile/field-registry`
+- `POST /api/v1/resumes/upload-intent`, `POST /api/v1/resumes/complete`, `GET /api/v1/resumes`, `GET /api/v1/resumes/:resumeId`, `GET /api/v1/resumes/:resumeId/download`, `PATCH /api/v1/resumes/:resumeId`, `DELETE /api/v1/resumes/:resumeId`
 
 ## Health & Error Conventions
 - `GET /health` (liveness) returns `HealthResponse`: `{ status: "ok" | "degraded", service, version, timestamp }`.
@@ -92,4 +95,4 @@ React + TypeScript + Tailwind; Node.js + Express + TypeScript; MongoDB Atlas; Pl
 The Oracle VM is severely resource-constrained. Start with one browser session at a time and benchmark. Remote viewing is optional and should only run for user intervention. Proposed Xvfb + x11vnc + noVNC + websockify is a prototype, not a guaranteed fit.
 
 ## Current status
-Phase 1 (Authentication and user profile) is implemented and verified with pure-Node integration/unit tests; awaiting explicit user approval before starting Phase 2 (Resume management). See `docs/phase-wise-roadmap.md` for details. Job discovery is deliberately deferred to Phase 10.
+Phase 2 (Resume management) is implemented and verified with mocked Backblaze B2 tests; awaiting explicit user approval before starting Phase 3 (Browser infrastructure). See `docs/phase-wise-roadmap.md` for details. Job discovery is deliberately deferred to Phase 10.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Types } from 'mongoose';
-import { RefreshTokenModel, UserModel, UserProfileModel } from './index.js';
+import { RefreshTokenModel, ResumeModel, UserModel, UserProfileModel } from './index.js';
 
 describe('database Mongoose models', () => {
   it('excludes passwordHash from default User queries and has no OAuth fields', () => {
@@ -51,5 +51,46 @@ describe('database Mongoose models', () => {
       customAnswers: [],
     });
     await expect(doc.validate()).resolves.toBeUndefined();
+  });
+
+  it('validates Resume schema constraints (PDF only, max 5 MB, unique objectKey)', async () => {
+    const objectKeyPath = ResumeModel.schema.path('objectKey') as {
+      options?: { unique?: boolean; required?: boolean };
+    };
+    expect(objectKeyPath.options?.unique).toBe(true);
+    expect(objectKeyPath.options?.required).toBe(true);
+
+    const valid = new ResumeModel({
+      userId: new Types.ObjectId(),
+      name: 'SWE Resume',
+      originalFilename: 'resume.pdf',
+      objectKey: 'resumes/u1/abc.pdf',
+      bucket: 'private-bucket',
+      mimeType: 'application/pdf',
+      size: 2048,
+    });
+    await expect(valid.validate()).resolves.toBeUndefined();
+
+    const oversized = new ResumeModel({
+      userId: new Types.ObjectId(),
+      name: 'Big Resume',
+      originalFilename: 'big.pdf',
+      objectKey: 'resumes/u1/big.pdf',
+      bucket: 'private-bucket',
+      mimeType: 'application/pdf',
+      size: 6 * 1024 * 1024,
+    });
+    await expect(oversized.validate()).rejects.toThrow();
+
+    const wrongMime = new ResumeModel({
+      userId: new Types.ObjectId(),
+      name: 'Docx Resume',
+      originalFilename: 'resume.docx',
+      objectKey: 'resumes/u1/doc.docx',
+      bucket: 'private-bucket',
+      mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      size: 1024,
+    });
+    await expect(wrongMime.validate()).rejects.toThrow();
   });
 });

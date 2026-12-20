@@ -16,7 +16,7 @@
     "start:prod": "npm run build && npm run start",
     "start:api": "npm run start --workspace=@applymate/api",
     "start:web": "npm run preview --workspace=@applymate/web",
-    "build:packages": "npm run build --workspace=@applymate/shared-types && npm run build --workspace=@applymate/validation && npm run build --workspace=@applymate/logger && npm run build --workspace=@applymate/field-registry && npm run build --workspace=@applymate/database",
+    "build:packages": "npm run build --workspace=@applymate/shared-types && npm run build --workspace=@applymate/validation && npm run build --workspace=@applymate/logger && npm run build --workspace=@applymate/field-registry && npm run build --workspace=@applymate/database && npm run build --workspace=@applymate/storage",
     "build:apps": "npm run build --workspace=@applymate/api && npm run build --workspace=@applymate/browser-worker && npm run build --workspace=@applymate/web",
     "build": "npm run build:packages && npm run build:apps",
     "typecheck": "npm run build:packages && npm run typecheck --workspaces --if-present",

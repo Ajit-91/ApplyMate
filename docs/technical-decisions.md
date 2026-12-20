@@ -44,10 +44,10 @@ These are the current approved direction. Do not silently replace them.
 - **Password hashing (Phase 1):** `bcryptjs` (pure JS `$2b$` bcrypt, configurable `BCRYPT_COST`, default `12`, min `10` enforced in production; avoids native addon WDAC issues on Windows while producing standard bcrypt hashes).
 - **MongoDB client (Phase 1):** Mongoose ODM (`mongoose@^9.13.6`) in `@applymate/database`, decoupled behind repository interfaces.
 - **API versioning (Phase 1):** `/api/v1/auth/*` and `/api/v1/profile/*`.
+- **Backblaze B2 upload strategy (Phase 2):** Direct presigned upload/download to private B2 via S3-compatible SDK (`@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`) in `@applymate/storage`. PDF only, max 5 MB, validated by extension, MIME, B2 `HeadObject` metadata consistency, and server-side `%PDF-` magic-byte range read.
 
 ## Open decisions to resolve in the relevant phase
 - Polling vs Socket.IO for progress.
-- B2 SDK and upload strategy (direct signed upload vs API proxy).
 - Worker-to-API authentication and job claim protocol.
 - Exact checkpoint retention and browser idle timeouts.
 - Browser worker OS hardening and process supervisor.

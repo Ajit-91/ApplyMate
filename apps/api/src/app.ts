@@ -18,18 +18,24 @@ import {
 } from './middleware/security.js';
 import { createProfileRouter } from './profile/profile.router.js';
 import type { ProfileService } from './profile/profile.service.js';
+import { createResumeRouter } from './resumes/resume.router.js';
+import type { ResumeService } from './resumes/resume.service.js';
 
 export interface CreateAppOptions {
   logger: Logger;
   version?: string;
   allowedOrigins?: readonly string[];
   getDatabaseStatus?: () => ReadinessCheckStatus;
+  getStorageStatus?: () => ReadinessCheckStatus;
   phase1?: {
     authService: AuthService;
     profileService: ProfileService;
     tokenConfig: TokenConfig;
     rateLimitWindowMs: number;
     rateLimitMax: number;
+  };
+  phase2?: {
+    resumeService: ResumeService;
   };
 }
 
@@ -64,7 +70,8 @@ export function createApp(options: CreateAppOptions): express.Express {
     const databaseStatus = options.getDatabaseStatus
       ? options.getDatabaseStatus()
       : 'not_configured';
-    const ready = databaseStatus !== 'error';
+    const storageStatus = options.getStorageStatus ? options.getStorageStatus() : 'not_configured';
+    const ready = databaseStatus !== 'error' && storageStatus !== 'error';
     const body: ReadinessResponse = {
       status: ready ? 'ready' : 'not_ready',
       service: 'api',
@@ -73,6 +80,7 @@ export function createApp(options: CreateAppOptions): express.Express {
       checks: {
         env: 'ok',
         database: databaseStatus,
+        storage: storageStatus,
       },
     };
     res.status(ready ? 200 : 503).json(body);
@@ -100,6 +108,16 @@ export function createApp(options: CreateAppOptions): express.Express {
         requireAuth,
       }),
     );
+
+    if (options.phase2) {
+      app.use(
+        '/api/v1/resumes',
+        createResumeRouter({
+          resumeService: options.phase2.resumeService,
+          requireAuth,
+        }),
+      );
+    }
   }
 
   app.use((req: Request, res: Response) => {

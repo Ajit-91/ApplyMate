@@ -179,3 +179,38 @@ export interface FieldRegistryResponse {
   version: string;
   fields: ProfileFieldDefinition[];
 }
+
+// ---- Phase 2: Resume management ----
+
+export const MAX_RESUME_SIZE_BYTES = 5 * 1024 * 1024;
+export const ALLOWED_RESUME_MIME_TYPES = ['application/pdf'] as const;
+export type AllowedResumeMimeType = (typeof ALLOWED_RESUME_MIME_TYPES)[number];
+
+export const RESUME_STATUSES = ['PENDING_UPLOAD', 'READY', 'DELETE_PENDING', 'DELETED'] as const;
+export type ResumeStatus = (typeof RESUME_STATUSES)[number];
+
+export interface ResumePublic {
+  id: string;
+  name: string;
+  originalFilename: string;
+  mimeType: AllowedResumeMimeType;
+  size: number;
+  isDefault: boolean;
+  status: ResumeStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ResumeUploadIntentResponse {
+  resume: ResumePublic;
+  uploadUrl: string;
+  expiresAt: string;
+  requiredHeaders: Record<string, string>;
+}
+
+export interface ResumeDownloadResponse {
+  resumeId: string;
+  downloadUrl: string;
+  expiresAt: string;
+  filename: string;
+}

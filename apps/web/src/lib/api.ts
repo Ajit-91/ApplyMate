@@ -4,6 +4,9 @@ import type {
   ApiErrorEnvelope,
   AuthSessionResponse,
   FieldRegistryResponse,
+  ResumeDownloadResponse,
+  ResumePublic,
+  ResumeUploadIntentResponse,
   UserProfile,
   UserPublic,
 } from '@applymate/shared-types';
@@ -176,5 +179,51 @@ export const api = {
 
   async getFieldRegistry(): Promise<FieldRegistryResponse> {
     return request<FieldRegistryResponse>('/api/v1/profile/field-registry');
+  },
+
+  async listResumes(): Promise<{ resumes: ResumePublic[] }> {
+    return request<{ resumes: ResumePublic[] }>('/api/v1/resumes');
+  },
+
+  async createResumeUploadIntent(input: {
+    name: string;
+    originalFilename: string;
+    mimeType: 'application/pdf';
+    size: number;
+  }): Promise<ResumeUploadIntentResponse> {
+    return request<ResumeUploadIntentResponse>('/api/v1/resumes/upload-intent', {
+      method: 'POST',
+      body: input,
+    });
+  },
+
+  async completeResumeUpload(resumeId: string): Promise<{ resume: ResumePublic }> {
+    return request<{ resume: ResumePublic }>('/api/v1/resumes/complete', {
+      method: 'POST',
+      body: { resumeId },
+    });
+  },
+
+  async updateResume(
+    resumeId: string,
+    input: { name?: string; isDefault?: boolean },
+  ): Promise<{ resume: ResumePublic }> {
+    return request<{ resume: ResumePublic }>(`/api/v1/resumes/${encodeURIComponent(resumeId)}`, {
+      method: 'PATCH',
+      body: input,
+    });
+  },
+
+  async getResumeDownloadUrl(resumeId: string): Promise<ResumeDownloadResponse> {
+    return request<ResumeDownloadResponse>(
+      `/api/v1/resumes/${encodeURIComponent(resumeId)}/download`,
+    );
+  },
+
+  async deleteResume(resumeId: string): Promise<{ deleted: true; resumeId: string }> {
+    return request<{ deleted: true; resumeId: string }>(
+      `/api/v1/resumes/${encodeURIComponent(resumeId)}`,
+      { method: 'DELETE' },
+    );
   },
 };
