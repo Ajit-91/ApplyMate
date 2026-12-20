@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+*.tsbuildinfo
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Logs and debug artifacts
+logs/
+*.log
+npm-debug.log*
+
+# Test and coverage output
+coverage/
+.vitest/
+test-results/
+playwright-report/
+
+# Local runtime / sensitive artifacts
+screenshots/
+auth-state/
+*.pem
+*.key
+
+# Editor and OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db

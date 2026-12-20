@@ -1,0 +1,21 @@
+# Decision Log
+
+| Decision | Current choice | Notes |
+|---|---|---|
+| Product priority | Direct URL form automation | Job discovery deferred |
+| Package manager | npm workspaces | Use npm consistently; no pnpm/Yarn lockfiles |
+| Auth | Email/password only | Short-lived HS256 JWT + rotating SHA-256-hashed refresh token in MongoDB |
+| Password hashing | bcrypt (`bcryptjs`) | Standard `$2b$` hashes, configurable cost (default 12), no native addon required |
+| MongoDB client | Mongoose ODM (`^9.13.6`) | Wrapped behind repository interfaces in `@applymate/database` |
+| API versioning | `/api/v1/*` | Auth and profile endpoints versioned under `/api/v1` |
+| AI | Gemini first, provider abstraction | Free quotas may change |
+| Resume | No parsing; upload only | Private Backblaze B2 |
+| Browser | Playwright + Chromium | One active session initially |
+| Browser VM | Oracle Ubuntu, 1 GB RAM | Benchmark and enforce limits |
+| Remote view | Xvfb + x11vnc + noVNC + websockify prototype | Optional, not guaranteed to fit |
+| Queue | BullMQ + Upstash Redis | MongoDB remains source of truth |
+| Hosting | Render API/web | Worker separate |
+| Bot | grammY | API client only |
+| User submission | Explicit approval required | Never auto-submit |
+| Recovery | Durable checkpoint + reinspection | Browser DOM state is not checkpointed by storageState |
+| Docker | Not required initially | Can reconsider only with approval |

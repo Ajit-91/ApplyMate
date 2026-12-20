@@ -1,0 +1,105 @@
+import {
+  MongooseRefreshTokenRepository,
+  MongooseUserProfileRepository,
+  MongooseUserRepository,
+  connectDatabase,
+  disconnectDatabase,
+  getDatabaseReadiness,
+} from '@applymate/database';
+import { createLogger } from '@applymate/logger';
+import { assertProductionApiEnv, parseApiEnv } from '@applymate/validation';
+import { createApp } from './app.js';
+import { AuthService } from './auth/auth.service.js';
+import { BcryptPasswordHasher } from './auth/password.js';
+import type { TokenConfig } from './auth/tokens.js';
+import { ProfileService } from './profile/profile.service.js';
+
+const APP_VERSION = '0.1.0';
+
+async function main(): Promise<void> {
+  const env = parseApiEnv(process.env);
+  assertProductionApiEnv(env);
+
+  const logger = createLogger({
+    service: 'api',
+    level: env.LOG_LEVEL,
+  });
+
+  const dbConfigured = Boolean(env.MONGODB_URI);
+  if (env.MONGODB_URI) {
+    await connectDatabase(env.MONGODB_URI);
+    logger.info({ event: 'db.connected' }, 'Connected to MongoDB');
+  } else {
+    logger.warn(
+      { event: 'db.not_configured' },
+      'MONGODB_URI is not set; auth and profile endpoints are disabled',
+    );
+  }
+
+  let phase1: Parameters<typeof createApp>[0]['phase1'];
+  if (env.MONGODB_URI && env.JWT_ACCESS_SECRET) {
+    const tokenConfig: TokenConfig = {
+      accessSecret: env.JWT_ACCESS_SECRET,
+      accessTtlSeconds: env.JWT_ACCESS_TTL_SECONDS,
+      refreshTtlSeconds: env.JWT_REFRESH_TTL_SECONDS,
+      secureCookies: env.NODE_ENV === 'production',
+    };
+
+    const userRepository = new MongooseUserRepository();
+    const refreshTokenRepository = new MongooseRefreshTokenRepository();
+    const profileRepository = new MongooseUserProfileRepository();
+    const passwordHasher = new BcryptPasswordHasher(env.BCRYPT_COST);
+
+    phase1 = {
+      authService: new AuthService({
+        userRepository,
+        refreshTokenRepository,
+        passwordHasher,
+        tokenConfig,
+        logger,
+      }),
+      profileService: new ProfileService(profileRepository, logger),
+      tokenConfig,
+      rateLimitWindowMs: env.AUTH_RATE_LIMIT_WINDOW_MS,
+      rateLimitMax: env.AUTH_RATE_LIMIT_MAX,
+    };
+  } else if (env.MONGODB_URI && !env.JWT_ACCESS_SECRET) {
+    logger.warn(
+      { event: 'auth.not_configured' },
+      'JWT_ACCESS_SECRET is not set; auth and profile endpoints are disabled',
+    );
+  }
+
+  const allowedOrigins = [env.PUBLIC_APP_URL, env.API_BASE_URL];
+  const app = createApp({
+    logger,
+    version: APP_VERSION,
+    allowedOrigins,
+    getDatabaseStatus: () => getDatabaseReadiness(dbConfigured),
+    ...(phase1 ? { phase1 } : {}),
+  });
+
+  const server = app.listen(env.PORT, () => {
+    logger.info(
+      {
+        port: env.PORT,
+        nodeEnv: env.NODE_ENV,
+        phase1Enabled: Boolean(phase1),
+      },
+      'ApplyMate API started',
+    );
+  });
+
+  const shutdown = (signal: NodeJS.Signals) => {
+    logger.info({ signal }, 'Shutting down ApplyMate API');
+    server.close(async () => {
+      await disconnectDatabase();
+      process.exit(0);
+    });
+  };
+
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+}
+
+void main();
