@@ -46,4 +46,45 @@ describe('@applymate/storage helpers', () => {
     expect(decodeURIComponent(download.url)).toContain('attachment; filename=');
     expect(download.url).not.toContain('synthetic-application-key');
   });
+
+  it('permanently deletes exact-key versions and delete markers while ignoring sibling prefix keys', async () => {
+    const client = new B2S3StorageClient({
+      endpoint: 'https://s3.us-west-004.backblazeb2.com',
+      bucket: 'synthetic-private-bucket',
+      keyId: 'synthetic-key-id',
+      applicationKey: 'synthetic-application-key',
+    });
+
+    const sent: Array<{ name: string; input: Record<string, unknown> }> = [];
+    const internalClient = (
+      client as unknown as {
+        client: {
+          send: (cmd: {
+            constructor: { name: string };
+            input: Record<string, unknown>;
+          }) => Promise<unknown>;
+        };
+      }
+    ).client;
+    internalClient.send = async (cmd) => {
+      sent.push({ name: cmd.constructor.name, input: cmd.input });
+      if (cmd.constructor.name === 'ListObjectVersionsCommand') {
+        return {
+          IsTruncated: false,
+          Versions: [
+            { Key: 'resumes/u1/target.pdf', VersionId: 'ver-1' },
+            { Key: 'resumes/u1/target.pdf.bak', VersionId: 'ver-other' },
+          ],
+          DeleteMarkers: [{ Key: 'resumes/u1/target.pdf', VersionId: 'dm-1' }],
+        };
+      }
+      return {};
+    };
+
+    await client.deleteObject('resumes/u1/target.pdf');
+
+    const deletes = sent.filter((c) => c.name === 'DeleteObjectCommand');
+    expect(deletes.map((d) => d.input.VersionId)).toEqual(['ver-1', 'dm-1']);
+    expect(deletes.every((d) => d.input.Key === 'resumes/u1/target.pdf')).toBe(true);
+  });
 });

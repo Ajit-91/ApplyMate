@@ -29,6 +29,7 @@ applymate/
 │   ├── logger/           # Pino logger factory with mandatory secret/PII/signed-URL redaction
 │   ├── field-registry/   # Policy-controlled profile key allowlist and AI-sharing rules
 │   ├── storage/          # Private Backblaze B2 S3-compatible presigned storage client
+│   ├── ai-provider/      # AIProvider interface, Gemini adapter, sanitization, and policy validator
 │   └── database/         # Mongoose ODM connection, models (User, RefreshToken, UserProfile, Resume), repositories
 ├── tests/                # Root Vitest smoke test and pure-Node test suite (tests/node/*.test.mjs)
 ├── .github/workflows/    # GitHub Actions CI smoke workflow
@@ -95,4 +96,4 @@ React + TypeScript + Tailwind; Node.js + Express + TypeScript; MongoDB Atlas; Pl
 The Oracle VM is severely resource-constrained. Start with one browser session at a time and benchmark. Remote viewing is optional and should only run for user intervention. Proposed Xvfb + x11vnc + noVNC + websockify is a prototype, not a guaranteed fit.
 
 ## Current status
-Phase 2 (Resume management) is implemented and verified with mocked Backblaze B2 tests; awaiting explicit user approval before starting Phase 3 (Browser infrastructure). See `docs/phase-wise-roadmap.md` for details. Job discovery is deliberately deferred to Phase 10.
+Phase 5 (AI mapping) is implemented and verified with mocked provider, prompt-injection, schema, and policy tests; awaiting explicit user approval before starting Phase 6 (Form execution engine). See `docs/phase-wise-roadmap.md` and `infrastructure/oracle/README.md` for details. Job discovery is deliberately deferred to Phase 10.

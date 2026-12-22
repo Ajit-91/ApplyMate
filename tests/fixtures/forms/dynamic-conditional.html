@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Synthetic Dynamic Form</title>
+  </head>
+  <body>
+    <main>
+      <h1>Work Eligibility Step</h1>
+      <form id="dynamic-form">
+        <label for="sponsorship">Require visa sponsorship?</label>
+        <select id="sponsorship" name="sponsorship" required>
+          <option value="no">No</option>
+          <option value="yes">Yes</option>
+        </select>
+
+        <div id="conditional-wrap" style="display: none">
+          <label for="visa_details">Sponsorship Details</label>
+          <input id="visa_details" name="visaDetails" type="text" required />
+        </div>
+
+        <button type="button" id="continue-btn">Continue</button>
+      </form>
+    </main>
+    <script>
+      const select = document.getElementById('sponsorship');
+      const wrap = document.getElementById('conditional-wrap');
+      select.addEventListener('change', () => {
+        wrap.style.display = select.value === 'yes' ? 'block' : 'none';
+      });
+    </script>
+  </body>
+</html>

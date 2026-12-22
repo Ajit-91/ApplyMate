@@ -44,7 +44,8 @@ These are the current approved direction. Do not silently replace them.
 - **Password hashing (Phase 1):** `bcryptjs` (pure JS `$2b$` bcrypt, configurable `BCRYPT_COST`, default `12`, min `10` enforced in production; avoids native addon WDAC issues on Windows while producing standard bcrypt hashes).
 - **MongoDB client (Phase 1):** Mongoose ODM (`mongoose@^9.13.6`) in `@applymate/database`, decoupled behind repository interfaces.
 - **API versioning (Phase 1):** `/api/v1/auth/*` and `/api/v1/profile/*`.
-- **Backblaze B2 upload strategy (Phase 2):** Direct presigned upload/download to private B2 via S3-compatible SDK (`@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`) in `@applymate/storage`. PDF only, max 5 MB, validated by extension, MIME, B2 `HeadObject` metadata consistency, and server-side `%PDF-` magic-byte range read.
+- **Backblaze B2 upload strategy (Phase 2):** Direct presigned upload/download to private B2 via S3-compatible SDK (`@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`) in `@applymate/storage` with `requestChecksumCalculation`/`responseChecksumValidation: 'WHEN_REQUIRED'`. Deletes enumerate and remove exact-key versions and delete markers via `ListObjectVersionsCommand` + `VersionId` for permanent deletion. PDF only, max 5 MB, validated by extension, MIME, B2 `HeadObject` metadata consistency, and server-side `%PDF-` magic-byte range read.
+- **Browser worker supervisor & remote view (Phase 3):** PM2 (`infrastructure/oracle/ecosystem.config.cjs`, `instances: 1`, `max_memory_restart: '550M'`), no Docker. Conditional install of `Xvfb`/`x11vnc`/`noVNC`/`websockify` only when missing; isolated disabled-by-default defaults (`:99`, `127.0.0.1:5999`/`6099`).
 
 ## Open decisions to resolve in the relevant phase
 - Polling vs Socket.IO for progress.

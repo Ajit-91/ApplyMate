@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Synthetic Unsupported Controls</title>
+  </head>
+  <body>
+    <main>
+      <h1>Custom Controls</h1>
+      <form id="custom-form">
+        <label id="combo-label">Custom Country Picker</label>
+        <div
+          role="combobox"
+          aria-labelledby="combo-label"
+          tabindex="0"
+          style="width: 240px; height: 32px; border: 1px solid #999"
+        >
+          Select country
+        </div>
+
+        <label for="readonly_id">Applicant Reference</label>
+        <input id="readonly_id" name="referenceId" type="text" readonly value="REF-001" />
+
+        <label for="disabled_code">Locked Referral Code</label>
+        <input id="disabled_code" name="referralCode" type="text" disabled />
+
+        <button type="submit">Apply Now</button>
+      </form>
+    </main>
+  </body>
+</html>

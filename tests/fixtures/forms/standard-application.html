@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Synthetic Standard Application</title>
+  </head>
+  <body>
+    <main>
+      <h1>Software Engineer Application</h1>
+      <form id="application-form" action="/apply" method="post">
+        <!-- Hidden CSRF token must never be extracted -->
+        <input type="hidden" name="csrf_token" value="SYNTHETIC_CSRF_SECRET_12345" />
+        <!-- Visually hidden honeypot must never be extracted -->
+        <input type="text" name="honeypot" style="display: none" value="SYNTHETIC_HONEYPOT" />
+
+        <label for="full_name">Full Name</label>
+        <input id="full_name" name="fullName" type="text" required value="Synthetic Person" />
+
+        <label for="email">Email Address</label>
+        <input id="email" name="email" type="email" required aria-describedby="email_hint" />
+        <p id="email_hint">We will only use this for synthetic testing.</p>
+
+        <label for="phone">Phone Number</label>
+        <input id="phone" name="phone" type="tel" />
+
+        <label for="linkedin">LinkedIn URL</label>
+        <input id="linkedin" name="linkedinUrl" type="url" />
+
+        <label for="years">Years of Experience</label>
+        <input id="years" name="years" type="number" min="0" max="60" />
+
+        <label for="start_date">Earliest Start Date</label>
+        <input id="start_date" name="startDate" type="date" />
+
+        <label for="summary">Short Summary</label>
+        <textarea id="summary" name="summary"></textarea>
+
+        <label for="work_mode">Work Mode</label>
+        <select id="work_mode" name="workMode" required>
+          <option value="remote">Remote</option>
+          <option value="hybrid">Hybrid</option>
+          <option value="onsite">Onsite</option>
+        </select>
+
+        <fieldset>
+          <legend>Relocation Willingness</legend>
+          <label><input type="radio" name="relocate" value="yes" required /> Yes</label>
+          <label><input type="radio" name="relocate" value="no" /> No</label>
+        </fieldset>
+
+        <label
+          ><input type="checkbox" name="terms" value="1" required /> I accept synthetic terms</label
+        >
+
+        <label for="resume">Resume (PDF)</label>
+        <input id="resume" name="resume" type="file" accept=".pdf,application/pdf" required />
+
+        <!-- Password field must be marked unsupported and never leak value/placeholder -->
+        <label for="portal_password">Portal Password</label>
+        <input
+          id="portal_password"
+          name="password"
+          type="password"
+          value="SUPER_SECRET_PASSWORD_999"
+          placeholder="SECRET_PLACEHOLDER"
+        />
+
+        <button type="button">Back</button>
+        <button type="button">Save Draft</button>
+        <button type="button">Next</button>
+        <button type="submit">Submit Application</button>
+      </form>
+    </main>
+    <script>
+      window.__SECRET_COOKIE_NOTE = 'DO_NOT_LEAK';
+    </script>
+  </body>
+</html>

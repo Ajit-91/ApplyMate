@@ -1,8 +1,11 @@
 import {
   ALLOWED_RESUME_MIME_TYPES,
   API_ERROR_CODES,
+  DETECTED_BUTTON_KINDS,
+  DETECTED_FIELD_TYPES,
   FIELD_SENSITIVITIES,
   HEALTH_STATUSES,
+  MAPPING_KINDS,
   MAX_RESUME_SIZE_BYTES,
   READINESS_CHECK_STATUSES,
   SERVICE_NAMES,
@@ -86,6 +89,21 @@ export const apiEnvSchema = z.object({
   AUTH_RATE_LIMIT_MAX: intFromEnv(20, 1, 1000),
   GEMINI_API_KEY: optionalNonEmptyString,
   GEMINI_MODEL: optionalNonEmptyString,
+  GEMINI_TIMEOUT_MS: intFromEnv(15000, 1000, 60000),
+  GEMINI_MAX_RETRIES: intFromEnv(2, 0, 5),
+  AI_MAPPING_CONFIDENCE_THRESHOLD: z.preprocess((value) => {
+    if (
+      value === undefined ||
+      value === null ||
+      (typeof value === 'string' && value.trim() === '')
+    ) {
+      return 0.75;
+    }
+    if (typeof value === 'string') {
+      return Number(value);
+    }
+    return value;
+  }, z.number().min(0).max(1)),
   B2_ENDPOINT: optionalUrlString,
   B2_REGION: optionalNonEmptyString,
   B2_BUCKET: optionalNonEmptyString,
@@ -104,7 +122,19 @@ export const workerEnvSchema = z.object({
   LOG_LEVEL: logLevelSchema.default('info'),
   API_BASE_URL: z.url().default('http://localhost:3000'),
   WORKER_SERVICE_TOKEN: optionalNonEmptyString,
+  BROWSER_HEADLESS: booleanFromEnv.default(true),
+  BROWSER_SESSION_TIMEOUT_MS: intFromEnv(180000, 1000, 900000),
+  BROWSER_IDLE_TIMEOUT_MS: intFromEnv(60000, 1000, 600000),
+  MAX_CONCURRENT_SESSIONS: intFromEnv(1, 1, 1),
+  CHROMIUM_EXECUTABLE_PATH: optionalNonEmptyString,
   REMOTE_VIEW_ENABLED: booleanFromEnv.default(false),
+  REMOTE_VIEW_DISPLAY: z
+    .string()
+    .trim()
+    .regex(/^:\d+$/, 'REMOTE_VIEW_DISPLAY must look like :99')
+    .default(':99'),
+  REMOTE_VIEW_VNC_PORT: intFromEnv(5999, 1024, 65535),
+  REMOTE_VIEW_WEBSOCKIFY_PORT: intFromEnv(6099, 1024, 65535),
 });
 
 export type WorkerEnv = z.infer<typeof workerEnvSchema>;
@@ -481,3 +511,94 @@ export const resumePatchSchema = z
   });
 
 export type ResumePatchRequest = z.infer<typeof resumePatchSchema>;
+
+// ---- Phase 4: Form detection schemas ----
+
+export const detectedFieldOptionSchema = z.object({
+  value: z.string().max(200),
+  label: z.string().max(200),
+});
+
+export const detectedFieldLocatorHintSchema = z.object({
+  htmlId: z.string().max(120).optional(),
+  name: z.string().max(120).optional(),
+  role: z.string().max(60).optional(),
+  label: z.string().max(240).optional(),
+  formIndex: z.number().int().min(0),
+  nthOfType: z.number().int().min(0).optional(),
+});
+
+export const detectedFieldSchema = z.object({
+  fieldId: z.string().regex(/^fld_[a-f0-9]{16}$/),
+  type: z.enum(DETECTED_FIELD_TYPES),
+  supported: z.boolean(),
+  unsupportedReason: z.string().max(80).optional(),
+  label: z.string().max(240),
+  description: z.string().max(400).optional(),
+  placeholder: z.string().max(160).optional(),
+  groupLabel: z.string().max(200).optional(),
+  required: z.boolean(),
+  disabled: z.boolean(),
+  readOnly: z.boolean(),
+  visible: z.boolean(),
+  accept: z.string().max(200).optional(),
+  multiple: z.boolean().optional(),
+  options: z.array(detectedFieldOptionSchema).max(200).optional(),
+  validationMessage: z.string().max(300).optional(),
+  hasValue: z.boolean(),
+  locatorHint: detectedFieldLocatorHintSchema,
+});
+
+export const detectedButtonSchema = z.object({
+  buttonId: z.string().regex(/^btn_[a-f0-9]{16}$/),
+  label: z.string().max(160),
+  kind: z.enum(DETECTED_BUTTON_KINDS),
+  disabled: z.boolean(),
+  visible: z.boolean(),
+});
+
+export const formSnapshotSchema = z.object({
+  snapshotId: z.string().regex(/^snp_[a-f0-9]{16}$/),
+  stepKey: z.string().min(1).max(160),
+  stepTitle: z.string().max(200),
+  fields: z.array(detectedFieldSchema).max(300),
+  buttons: z.array(detectedButtonSchema).max(100),
+  hasPasswordField: z.boolean(),
+  hasFileInput: z.boolean(),
+  detectedAt: z.iso.datetime(),
+});
+
+export const formReinspectionDiffSchema = z.object({
+  previousSnapshotId: z.string().min(1),
+  currentSnapshotId: z.string().min(1),
+  stepChanged: z.boolean(),
+  addedFieldIds: z.array(z.string()),
+  removedFieldIds: z.array(z.string()),
+  changedFieldIds: z.array(z.string()),
+  unchangedFieldIds: z.array(z.string()),
+});
+
+// ---- Phase 5: AI mapping schemas ----
+
+/**
+ * Strict schema for untrusted model output.
+ * Rejects any unexpected keys such as selector, script, value, command, or code.
+ */
+export const aiMappingSuggestionSchema = z
+  .object({
+    fieldId: z.string().regex(/^fld_[a-f0-9]{16}$/),
+    profileKey: z.string().min(1).max(120).nullable(),
+    mappingKind: z.enum(MAPPING_KINDS),
+    confidence: z.number().min(0).max(1),
+    requiresReview: z.boolean().optional(),
+  })
+  .strict();
+
+export const aiRawMappingResponseSchema = z
+  .object({
+    mappings: z.array(aiMappingSuggestionSchema).max(300),
+  })
+  .strict();
+
+export type AiRawMappingSuggestion = z.infer<typeof aiMappingSuggestionSchema>;
+export type AiRawMappingResponse = z.infer<typeof aiRawMappingResponseSchema>;

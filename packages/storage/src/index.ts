@@ -3,6 +3,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectVersionsCommand,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -212,12 +213,64 @@ export class B2S3StorageClient implements ObjectStorageClient {
 
   async deleteObject(objectKey: string): Promise<void> {
     try {
-      await this.client.send(
-        new DeleteObjectCommand({
-          Bucket: this.bucket,
-          Key: objectKey,
-        }),
-      );
+      // Backblaze B2 keeps object versions internally; a plain DeleteObject
+      // without VersionId only writes a hide/delete marker and leaves bytes behind.
+      // Enumerate exact-key versions and delete markers so deletion is permanent.
+      let keyMarker: string | undefined;
+      let versionIdMarker: string | undefined;
+      let deletedAnyVersion = false;
+
+      do {
+        const listed = await this.client.send(
+          new ListObjectVersionsCommand({
+            Bucket: this.bucket,
+            Prefix: objectKey,
+            ...(keyMarker ? { KeyMarker: keyMarker } : {}),
+            ...(versionIdMarker ? { VersionIdMarker: versionIdMarker } : {}),
+          }),
+        );
+
+        const targets: Array<{ versionId: string }> = [];
+        for (const v of listed.Versions ?? []) {
+          if (v.Key === objectKey && v.VersionId) {
+            targets.push({ versionId: v.VersionId });
+          }
+        }
+        for (const m of listed.DeleteMarkers ?? []) {
+          if (m.Key === objectKey && m.VersionId) {
+            targets.push({ versionId: m.VersionId });
+          }
+        }
+
+        for (const target of targets) {
+          await this.client.send(
+            new DeleteObjectCommand({
+              Bucket: this.bucket,
+              Key: objectKey,
+              VersionId: target.versionId,
+            }),
+          );
+          deletedAnyVersion = true;
+        }
+
+        if (listed.IsTruncated && listed.NextKeyMarker) {
+          keyMarker = listed.NextKeyMarker;
+          versionIdMarker = listed.NextVersionIdMarker;
+        } else {
+          keyMarker = undefined;
+          versionIdMarker = undefined;
+        }
+      } while (keyMarker);
+
+      if (!deletedAnyVersion) {
+        // Fallback for non-versioned S3-compatible targets or already-absent objects.
+        await this.client.send(
+          new DeleteObjectCommand({
+            Bucket: this.bucket,
+            Key: objectKey,
+          }),
+        );
+      }
     } catch (error) {
       if (isNotFoundError(error)) {
         return;

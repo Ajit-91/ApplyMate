@@ -11,7 +11,7 @@
 | AI | Gemini first, provider abstraction | Free quotas may change |
 | Resume | No parsing; PDF only (max 5 MB) | Direct presigned upload/download to private Backblaze B2 via S3 SDK (`@aws-sdk/client-s3`) |
 | Browser | Playwright + Chromium | One active session initially |
-| Browser VM | Oracle Ubuntu, 1 GB RAM | Benchmark and enforce limits |
+| Browser worker supervisor | PM2 (`instances: 1`) | No Docker; conditional remote-view package check in `bootstrap.sh`, dedicated display `:99` / ports `5999`/`6099` |
 | Remote view | Xvfb + x11vnc + noVNC + websockify prototype | Optional, not guaranteed to fit |
 | Queue | BullMQ + Upstash Redis | MongoDB remains source of truth |
 | Hosting | Render API/web | Worker separate |

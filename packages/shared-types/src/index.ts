@@ -214,3 +214,152 @@ export interface ResumeDownloadResponse {
   expiresAt: string;
   filename: string;
 }
+
+// ---- Phase 4: Form detection ----
+
+export const DETECTED_FIELD_TYPES = [
+  'text',
+  'email',
+  'tel',
+  'url',
+  'number',
+  'date',
+  'textarea',
+  'select',
+  'radio',
+  'checkbox',
+  'file',
+  'password',
+  'unsupported',
+] as const;
+
+export type DetectedFieldType = (typeof DETECTED_FIELD_TYPES)[number];
+
+export interface DetectedFieldOption {
+  value: string;
+  label: string;
+}
+
+export interface DetectedFieldLocatorHint {
+  htmlId?: string;
+  name?: string;
+  role?: string;
+  label?: string;
+  formIndex: number;
+  nthOfType?: number;
+}
+
+export interface DetectedField {
+  fieldId: string;
+  type: DetectedFieldType;
+  supported: boolean;
+  unsupportedReason?: string;
+  label: string;
+  description?: string;
+  placeholder?: string;
+  groupLabel?: string;
+  required: boolean;
+  disabled: boolean;
+  readOnly: boolean;
+  visible: boolean;
+  accept?: string;
+  multiple?: boolean;
+  options?: DetectedFieldOption[];
+  validationMessage?: string;
+  hasValue: boolean;
+  locatorHint: DetectedFieldLocatorHint;
+}
+
+export const DETECTED_BUTTON_KINDS = ['next', 'previous', 'submit', 'save_draft', 'other'] as const;
+export type DetectedButtonKind = (typeof DETECTED_BUTTON_KINDS)[number];
+
+export interface DetectedButton {
+  buttonId: string;
+  label: string;
+  kind: DetectedButtonKind;
+  disabled: boolean;
+  visible: boolean;
+}
+
+export interface FormSnapshot {
+  snapshotId: string;
+  stepKey: string;
+  stepTitle: string;
+  fields: DetectedField[];
+  buttons: DetectedButton[];
+  hasPasswordField: boolean;
+  hasFileInput: boolean;
+  detectedAt: string;
+}
+
+export interface FormReinspectionDiff {
+  previousSnapshotId: string;
+  currentSnapshotId: string;
+  stepChanged: boolean;
+  addedFieldIds: string[];
+  removedFieldIds: string[];
+  changedFieldIds: string[];
+  unchangedFieldIds: string[];
+}
+
+// ---- Phase 5: AI mapping ----
+
+export const MAPPING_KINDS = ['DIRECT', 'DERIVED', 'GENERATED', 'UNRESOLVED'] as const;
+export type MappingKind = (typeof MAPPING_KINDS)[number];
+
+export const AI_ERROR_CATEGORIES = [
+  'TIMEOUT',
+  'RATE_LIMITED',
+  'QUOTA_EXHAUSTED',
+  'INVALID_OUTPUT',
+  'PROVIDER_UNAVAILABLE',
+  'BAD_REQUEST',
+] as const;
+export type AiErrorCategory = (typeof AI_ERROR_CATEGORIES)[number];
+
+export interface SanitizedFieldForAI {
+  fieldId: string;
+  type: DetectedFieldType;
+  label: string;
+  description?: string;
+  groupLabel?: string;
+  required: boolean;
+  options?: DetectedFieldOption[];
+}
+
+export interface SanitizedRegistryKeyForAI {
+  key: string;
+  description: string;
+  category: string;
+}
+
+export interface SanitizedMappingInput {
+  stepKey: string;
+  stepTitle: string;
+  fields: SanitizedFieldForAI[];
+  allowedKeys: SanitizedRegistryKeyForAI[];
+}
+
+export interface MappingSuggestion {
+  fieldId: string;
+  profileKey: string | null;
+  mappingKind: MappingKind;
+  confidence: number;
+  requiresReview: boolean;
+  reviewReason?: string;
+}
+
+export interface MappingTelemetry {
+  provider: string;
+  model: string;
+  latencyMs: number;
+  promptTokens?: number;
+  outputTokens?: number;
+  errorCategory?: AiErrorCategory;
+}
+
+export interface MappingResult {
+  suggestions: MappingSuggestion[];
+  rejectedCount: number;
+  telemetry: MappingTelemetry;
+}
