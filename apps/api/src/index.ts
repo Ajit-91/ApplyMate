@@ -1,6 +1,11 @@
 import {
+  MongooseAuditEventRepository,
+  MongooseAutomationTaskRepository,
   MongooseRefreshTokenRepository,
   MongooseResumeRepository,
+  MongooseTaskCheckpointRepository,
+  MongooseTaskEventRepository,
+  MongooseTelegramRepository,
   MongooseUserProfileRepository,
   MongooseUserRepository,
   connectDatabase,
@@ -8,14 +13,18 @@ import {
   getDatabaseReadiness,
 } from '@applymate/database';
 import { createLogger } from '@applymate/logger';
+import { BullMqTaskQueueProducer } from '@applymate/queue';
 import { B2S3StorageClient } from '@applymate/storage';
 import { assertProductionApiEnv, isB2Configured, parseApiEnv } from '@applymate/validation';
 import { createApp } from './app.js';
 import { AuthService } from './auth/auth.service.js';
 import { BcryptPasswordHasher } from './auth/password.js';
 import type { TokenConfig } from './auth/tokens.js';
+import { TaskService } from './automation/task.service.js';
 import { ProfileService } from './profile/profile.service.js';
 import { ResumeService } from './resumes/resume.service.js';
+import { ReviewService } from './review/review.service.js';
+import { TelegramLinkService } from './telegram/telegram.service.js';
 
 const APP_VERSION = '0.1.0';
 
@@ -99,6 +108,39 @@ async function main(): Promise<void> {
     );
   }
 
+  const phase7: Parameters<typeof createApp>[0]['phase7'] = phase1
+    ? {
+        reviewService: new ReviewService({
+          taskRepository: new MongooseAutomationTaskRepository(),
+          checkpointRepository: new MongooseTaskCheckpointRepository(),
+          auditRepository: new MongooseAuditEventRepository(),
+          logger,
+        }),
+      }
+    : undefined;
+
+  const queueProducer = env.REDIS_URL ? new BullMqTaskQueueProducer(env.REDIS_URL) : undefined;
+  const phase8: Parameters<typeof createApp>[0]['phase8'] = phase1
+    ? {
+        taskService: new TaskService({
+          taskRepository: new MongooseAutomationTaskRepository(),
+          resumeRepository: new MongooseResumeRepository(),
+          profileRepository: new MongooseUserProfileRepository(),
+          checkpointRepository: new MongooseTaskCheckpointRepository(),
+          eventRepository: new MongooseTaskEventRepository(),
+          ...(queueProducer ? { queueProducer } : {}),
+          logger,
+        }),
+        telegramService: new TelegramLinkService({
+          repository: new MongooseTelegramRepository(),
+          logger,
+          linkTtlSeconds: env.TELEGRAM_LINK_TTL_SECONDS,
+        }),
+        ...(env.WORKER_SERVICE_TOKEN ? { workerServiceToken: env.WORKER_SERVICE_TOKEN } : {}),
+        ...(env.TELEGRAM_SERVICE_TOKEN ? { telegramServiceToken: env.TELEGRAM_SERVICE_TOKEN } : {}),
+      }
+    : undefined;
+
   const allowedOrigins = [env.PUBLIC_APP_URL, env.API_BASE_URL];
   const app = createApp({
     logger,
@@ -108,6 +150,8 @@ async function main(): Promise<void> {
     getStorageStatus: () => (storageConfigured ? 'ok' : 'not_configured'),
     ...(phase1 ? { phase1 } : {}),
     ...(phase2 ? { phase2 } : {}),
+    ...(phase7 ? { phase7 } : {}),
+    ...(phase8 ? { phase8 } : {}),
   });
 
   const server = app.listen(env.PORT, () => {
@@ -125,6 +169,9 @@ async function main(): Promise<void> {
   const shutdown = (signal: NodeJS.Signals) => {
     logger.info({ signal }, 'Shutting down ApplyMate API');
     server.close(async () => {
+      if (queueProducer) {
+        await queueProducer.close();
+      }
       await disconnectDatabase();
       process.exit(0);
     });

@@ -16,10 +16,20 @@ import {
   createCsrfOriginMiddleware,
   securityHeadersMiddleware,
 } from './middleware/security.js';
+import { createTaskRouter } from './automation/task.router.js';
+import type { TaskService } from './automation/task.service.js';
+import { createWorkerRouter } from './automation/worker.router.js';
 import { createProfileRouter } from './profile/profile.router.js';
 import type { ProfileService } from './profile/profile.service.js';
 import { createResumeRouter } from './resumes/resume.router.js';
 import type { ResumeService } from './resumes/resume.service.js';
+import { createReviewRouter } from './review/review.router.js';
+import type { ReviewService } from './review/review.service.js';
+import {
+  createTelegramInternalRouter,
+  createTelegramUserRouter,
+} from './telegram/telegram.router.js';
+import type { TelegramLinkService } from './telegram/telegram.service.js';
 
 export interface CreateAppOptions {
   logger: Logger;
@@ -36,6 +46,15 @@ export interface CreateAppOptions {
   };
   phase2?: {
     resumeService: ResumeService;
+  };
+  phase7?: {
+    reviewService: ReviewService;
+  };
+  phase8?: {
+    taskService: TaskService;
+    telegramService: TelegramLinkService;
+    workerServiceToken?: string;
+    telegramServiceToken?: string;
   };
 }
 
@@ -118,6 +137,55 @@ export function createApp(options: CreateAppOptions): express.Express {
         }),
       );
     }
+
+    if (options.phase7) {
+      app.use(
+        '/api/v1/automation',
+        createReviewRouter({
+          reviewService: options.phase7.reviewService,
+          requireAuth,
+        }),
+      );
+    }
+
+    if (options.phase8) {
+      app.use(
+        '/api/v1/automation',
+        createTaskRouter({
+          taskService: options.phase8.taskService,
+          requireAuth,
+        }),
+      );
+      app.use(
+        '/api/v1/telegram',
+        createTelegramUserRouter({
+          telegramService: options.phase8.telegramService,
+          requireAuth,
+        }),
+      );
+    }
+  }
+
+  // Service-to-service internal routes are mounted outside browser CSRF origin middleware
+  // and protected strictly by constant-time service token headers.
+  if (options.phase8?.workerServiceToken) {
+    app.use(
+      '/api/v1/internal/worker',
+      createWorkerRouter({
+        taskService: options.phase8.taskService,
+        workerServiceToken: options.phase8.workerServiceToken,
+      }),
+    );
+  }
+  if (options.phase8?.telegramServiceToken) {
+    app.use(
+      '/api/v1/internal/telegram',
+      createTelegramInternalRouter({
+        telegramService: options.phase8.telegramService,
+        taskService: options.phase8.taskService,
+        telegramServiceToken: options.phase8.telegramServiceToken,
+      }),
+    );
   }
 
   app.use((req: Request, res: Response) => {

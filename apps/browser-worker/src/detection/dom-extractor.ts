@@ -212,7 +212,10 @@ export function extractRawFormDom(): RawExtractedForm {
   }
 
   const forms = Array.from(doc.querySelectorAll('form'));
-  const headingEl = doc.querySelector('form h1, form h2, main h1, main h2, h1, h2') ?? null;
+  const headingCandidates = Array.from(
+    doc.querySelectorAll('form h1, form h2, main h1, main h2, h1, h2'),
+  );
+  const headingEl = headingCandidates.find((el) => isVisible(el)) ?? null;
   const stepTitle = headingEl ? cleanText(headingEl.textContent) : cleanText(doc.title);
 
   const controls = Array.from(

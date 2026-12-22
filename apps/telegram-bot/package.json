@@ -1,0 +1,19 @@
+{
+  "name": "@applymate/telegram-bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node --env-file-if-exists=../../.env dist/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@applymate/logger": "0.1.0",
+    "@applymate/shared-types": "0.1.0",
+    "@applymate/validation": "0.1.0",
+    "grammy": "^1.35.0"
+  }
+}

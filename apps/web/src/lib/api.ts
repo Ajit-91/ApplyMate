@@ -2,11 +2,13 @@ import type {
   ApiErrorCode,
   ApiErrorDetail,
   ApiErrorEnvelope,
+  AuditEventRecord,
   AuthSessionResponse,
   FieldRegistryResponse,
   ResumeDownloadResponse,
   ResumePublic,
   ResumeUploadIntentResponse,
+  TaskReviewResponse,
   UserProfile,
   UserPublic,
 } from '@applymate/shared-types';
@@ -224,6 +226,28 @@ export const api = {
     return request<{ deleted: true; resumeId: string }>(
       `/api/v1/resumes/${encodeURIComponent(resumeId)}`,
       { method: 'DELETE' },
+    );
+  },
+
+  async getTaskReview(taskId: string): Promise<TaskReviewResponse> {
+    return request<TaskReviewResponse>(
+      `/api/v1/automation/tasks/${encodeURIComponent(taskId)}/review`,
+    );
+  },
+
+  async approveTaskSubmission(taskId: string, reviewVersion: number): Promise<TaskReviewResponse> {
+    return request<TaskReviewResponse>(
+      `/api/v1/automation/tasks/${encodeURIComponent(taskId)}/approve-submission`,
+      {
+        method: 'POST',
+        body: { reviewVersion, confirmExplicitApproval: true },
+      },
+    );
+  },
+
+  async listTaskAuditEvents(taskId: string): Promise<{ events: AuditEventRecord[] }> {
+    return request<{ events: AuditEventRecord[] }>(
+      `/api/v1/automation/tasks/${encodeURIComponent(taskId)}/audit`,
     );
   },
 };

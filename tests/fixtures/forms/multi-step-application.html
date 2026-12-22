@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Synthetic Multi-Step Application</title>
+  </head>
+  <body>
+    <main>
+      <section id="step-1">
+        <h1>Step 1: Contact Details</h1>
+        <form id="form-step-1">
+          <label for="full_name">Full Name</label>
+          <input id="full_name" name="fullName" type="text" required />
+
+          <label for="email">Email Address</label>
+          <input id="email" name="email" type="email" required />
+
+          <label for="phone">Phone Number</label>
+          <input id="phone" name="phone" type="tel" required />
+
+          <label for="include_github">Share GitHub Profile?</label>
+          <select id="include_github" name="includeGithub">
+            <option value="no">No</option>
+            <option value="yes">Yes</option>
+          </select>
+
+          <div id="github-wrap" style="display: none">
+            <label for="github_url">GitHub URL</label>
+            <input id="github_url" name="githubUrl" type="url" />
+          </div>
+
+          <button type="button" id="next-btn">Next</button>
+        </form>
+      </section>
+
+      <section id="step-2" style="display: none">
+        <h1>Step 2: Summary &amp; Resume</h1>
+        <form id="form-step-2">
+          <label for="summary">Professional Summary</label>
+          <textarea id="summary" name="summary" required></textarea>
+
+          <label for="resume">Resume (PDF)</label>
+          <input id="resume" name="resume" type="file" accept=".pdf,application/pdf" required />
+
+          <button type="submit" id="submit-btn">Submit Application</button>
+        </form>
+      </section>
+    </main>
+
+    <script>
+      window.__SUBMIT_CLICKED__ = false;
+
+      document.getElementById('include_github').addEventListener('change', (e) => {
+        document.getElementById('github-wrap').style.display =
+          e.target.value === 'yes' ? 'block' : 'none';
+      });
+
+      document.getElementById('next-btn').addEventListener('click', () => {
+        document.getElementById('step-1').style.display = 'none';
+        document.getElementById('step-2').style.display = 'block';
+      });
+
+      document.getElementById('form-step-2').addEventListener('submit', (e) => {
+        e.preventDefault();
+        window.__SUBMIT_CLICKED__ = true;
+      });
+    </script>
+  </body>
+</html>

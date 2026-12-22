@@ -112,6 +112,9 @@ export const apiEnvSchema = z.object({
   RESUME_UPLOAD_URL_TTL_SECONDS: intFromEnv(300, 60, 900),
   RESUME_DOWNLOAD_URL_TTL_SECONDS: intFromEnv(120, 30, 600),
   WORKER_SERVICE_TOKEN: optionalNonEmptyString,
+  TELEGRAM_BOT_TOKEN: optionalNonEmptyString,
+  TELEGRAM_SERVICE_TOKEN: optionalNonEmptyString,
+  TELEGRAM_LINK_TTL_SECONDS: intFromEnv(600, 60, 1800),
   REMOTE_VIEW_ENABLED: booleanFromEnv.default(false),
 });
 
@@ -122,6 +125,9 @@ export const workerEnvSchema = z.object({
   LOG_LEVEL: logLevelSchema.default('info'),
   API_BASE_URL: z.url().default('http://localhost:3000'),
   WORKER_SERVICE_TOKEN: optionalNonEmptyString,
+  TELEGRAM_BOT_TOKEN: optionalNonEmptyString,
+  TELEGRAM_SERVICE_TOKEN: optionalNonEmptyString,
+  TELEGRAM_LINK_TTL_SECONDS: intFromEnv(600, 60, 1800),
   BROWSER_HEADLESS: booleanFromEnv.default(true),
   BROWSER_SESSION_TIMEOUT_MS: intFromEnv(180000, 1000, 900000),
   BROWSER_IDLE_TIMEOUT_MS: intFromEnv(60000, 1000, 600000),
@@ -602,3 +608,147 @@ export const aiRawMappingResponseSchema = z
 
 export type AiRawMappingSuggestion = z.infer<typeof aiMappingSuggestionSchema>;
 export type AiRawMappingResponse = z.infer<typeof aiRawMappingResponseSchema>;
+
+// ---- Phase 7: Review and approval schemas ----
+
+export const taskIdSchema = z
+  .string()
+  .trim()
+  .min(1, 'Task ID is required.')
+  .max(64, 'Invalid task ID.')
+  .regex(/^[a-zA-Z0-9_-]+$/, 'Invalid task ID format.');
+
+export const approveSubmissionSchema = z
+  .object({
+    reviewVersion: z.number().int().min(1, 'A valid review version is required.'),
+    confirmExplicitApproval: z.literal(true, {
+      message: 'Explicit approval confirmation is required.',
+    }),
+  })
+  .strict();
+
+export type ApproveSubmissionRequest = z.infer<typeof approveSubmissionSchema>;
+
+// ---- Phase 8: Task API, Worker Protocol & Telegram schemas ----
+
+export const createTaskRequestSchema = z
+  .object({
+    applicationUrl: z
+      .url('Must be a valid URL.')
+      .max(2000, 'URL must not exceed 2000 characters.')
+      .refine((v) => v.startsWith('https://') || v.startsWith('http://'), {
+        message: 'Only HTTP/HTTPS URLs are supported.',
+      }),
+    resumeId: resumeIdSchema.optional(),
+    idempotencyKey: z
+      .string()
+      .trim()
+      .min(1)
+      .max(128)
+      .regex(/^[a-zA-Z0-9._:-]+$/, 'Invalid idempotency key format.')
+      .optional(),
+  })
+  .strict();
+
+export type CreateTaskRequest = z.infer<typeof createTaskRequestSchema>;
+
+export const workerClaimTaskSchema = z
+  .object({
+    workerId: z.string().trim().min(1).max(128),
+    browserSessionId: z.string().trim().min(1).max(128).optional(),
+  })
+  .strict();
+
+export const workerUpdateStatusSchema = z
+  .object({
+    status: z.enum([
+      'STARTING',
+      'INSPECTING',
+      'MAPPING',
+      'FILLING',
+      'VERIFYING',
+      'READY_FOR_REVIEW',
+      'PAUSED_FOR_USER',
+      'RECOVERING',
+      'FAILED',
+      'SUBMISSION_UNKNOWN',
+    ]),
+    currentStep: z.number().int().min(0).optional(),
+    totalSteps: z.number().int().min(1).nullable().optional(),
+    safeFailureMessage: z.string().trim().max(500).optional(),
+    summary: z.string().trim().max(300).optional(),
+  })
+  .strict();
+
+export const workerCheckpointSchema = z
+  .object({
+    version: z.number().int().min(1),
+    status: z.enum([
+      'STARTING',
+      'INSPECTING',
+      'MAPPING',
+      'FILLING',
+      'VERIFYING',
+      'READY_FOR_REVIEW',
+      'PAUSED_FOR_USER',
+      'RECOVERING',
+      'FAILED',
+      'EXPIRED',
+      'SUBMISSION_UNKNOWN',
+    ]),
+    currentStep: z.number().int().min(0),
+    totalSteps: z.number().int().min(1).nullable(),
+    steps: z.array(z.record(z.string(), z.unknown())).max(50),
+    completedFieldIds: z.array(z.string().max(64)).max(500),
+    browserSessionId: z.string().max(128).nullable(),
+    safeFailureMessage: z.string().max(500).optional(),
+  })
+  .strict();
+
+export const telegramCompleteLinkSchema = z
+  .object({
+    code: z
+      .string()
+      .trim()
+      .min(6)
+      .max(64)
+      .regex(/^[a-zA-Z0-9_-]+$/, 'Invalid linking code format.'),
+    telegramUserId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .regex(/^\d+$/, 'Telegram user ID must be numeric.'),
+  })
+  .strict();
+
+export const telegramTaskActionSchema = z
+  .object({
+    telegramUserId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .regex(/^\d+$/, 'Telegram user ID must be numeric.'),
+  })
+  .strict();
+
+export const telegramBotEnvSchema = z.object({
+  NODE_ENV: nodeEnvSchema.default('development'),
+  LOG_LEVEL: logLevelSchema.default('info'),
+  API_BASE_URL: z.url().default('http://localhost:3000'),
+  PUBLIC_APP_URL: z.url().default('http://localhost:5173'),
+  TELEGRAM_BOT_TOKEN: optionalNonEmptyString,
+  TELEGRAM_SERVICE_TOKEN: optionalNonEmptyString,
+});
+
+export type TelegramBotEnv = z.infer<typeof telegramBotEnvSchema>;
+
+export function parseTelegramBotEnv(env: Record<string, string | undefined>): TelegramBotEnv {
+  const result = telegramBotEnvSchema.safeParse(env);
+  if (!result.success) {
+    const keys = result.error.issues.map((issue) => issue.path.join('.') || 'root');
+    throw new EnvValidationError('worker', keys);
+  }
+  return result.data;
+}

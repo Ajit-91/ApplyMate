@@ -4,6 +4,40 @@ export { RefreshTokenModel, type RefreshTokenDocument } from './models/refresh-t
 export { UserProfileModel, type UserProfileDocument } from './models/user-profile.model.js';
 export { ResumeModel, type ResumeDocument } from './models/resume.model.js';
 export {
+  AutomationTaskModel,
+  type AutomationTaskDocument,
+} from './models/automation-task.model.js';
+export {
+  TaskCheckpointModel,
+  type TaskCheckpointDocument,
+} from './models/task-checkpoint.model.js';
+export { AuditEventModel, type AuditEventDocument } from './models/audit-event.model.js';
+export {
+  MongooseAuditEventRepository,
+  MongooseAutomationTaskRepository,
+  MongooseTaskCheckpointRepository,
+  type AuditEventRepository,
+  type AutomationTaskRecord,
+  type AutomationTaskRepository,
+  type CreateAutomationTaskInput,
+  type TaskCheckpointRepository,
+} from './task.repository.js';
+export {
+  TelegramAccountModel,
+  TelegramLinkCodeModel,
+  type TelegramAccountDocument,
+  type TelegramLinkCodeDocument,
+} from './models/telegram.model.js';
+export { TaskEventModel, type TaskEventDocument } from './models/task-event.model.js';
+export {
+  MongooseTaskEventRepository,
+  MongooseTelegramRepository,
+  type TaskEventRepository,
+  type TelegramAccountRecord,
+  type TelegramLinkCodeRecord,
+  type TelegramRepository,
+} from './telegram.repository.js';
+export {
   MongooseResumeRepository,
   toResumePublic,
   type CreateResumeInput,
