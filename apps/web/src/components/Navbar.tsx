@@ -37,6 +37,16 @@ export function Navbar() {
           {!loading && user ? (
             <>
               <Link
+                to="/dashboard"
+                className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
+                  path === '/dashboard' || path.startsWith('/jobs/')
+                    ? 'bg-slate-800 text-white'
+                    : 'text-slate-300 hover:bg-slate-900 hover:text-white'
+                }`}
+              >
+                Dashboard
+              </Link>
+              <Link
                 to="/profile"
                 className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${
                   path === '/profile'

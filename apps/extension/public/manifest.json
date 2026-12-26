@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "ApplyMate — Form Assistant",
+  "version": "0.1.0",
+  "description": "Privacy-first job form assistant. Scans sanitized metadata, previews fields, fills your live tab, and lets you review and submit yourself.",
+  "permissions": ["activeTab", "scripting", "storage", "sidePanel"],
+  "host_permissions": ["http://localhost:3000/*", "https://*/*"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "index.html"
+  },
+  "action": {
+    "default_title": "Open ApplyMate"
+  }
+}

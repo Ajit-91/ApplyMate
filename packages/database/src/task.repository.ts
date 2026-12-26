@@ -1,6 +1,7 @@
 import type {
   AuditActor,
   AuditEventRecord,
+  JobAnalysis,
   SubmissionStatus,
   TaskApprovalRecord,
   TaskCheckpoint,
@@ -10,6 +11,11 @@ import type {
 import { Types } from 'mongoose';
 import { AuditEventModel } from './models/audit-event.model.js';
 import { AutomationTaskModel } from './models/automation-task.model.js';
+import {
+  toJobAnalysis,
+  toJobAnalysisSubdocument,
+  type JobAnalysisSubdocument,
+} from './models/job-analysis.model.js';
 import { TaskCheckpointModel } from './models/task-checkpoint.model.js';
 
 export interface AutomationTaskRecord {
@@ -23,6 +29,7 @@ export interface AutomationTaskRecord {
   reviewVersion: number;
   approval: TaskApprovalRecord;
   submission: TaskSubmissionRecord;
+  jobAnalysis?: JobAnalysis;
   safeFailureMessage?: string;
   lastActivityAt: string;
   createdAt: string;
@@ -32,8 +39,10 @@ export interface AutomationTaskRecord {
 export interface CreateAutomationTaskInput {
   userId: string;
   applicationUrl: string;
+  status?: TaskStatus;
   selectedResumeId?: string;
   idempotencyKey?: string;
+  jobAnalysis?: JobAnalysis;
 }
 
 export interface AutomationTaskRepository {
@@ -126,6 +135,7 @@ function toTaskRecord(doc: {
     confirmationReference: string | null;
     attemptCount: number;
   };
+  jobAnalysis?: JobAnalysisSubdocument | null;
 }): AutomationTaskRecord {
   return {
     taskId: doc._id.toHexString(),
@@ -151,6 +161,7 @@ function toTaskRecord(doc: {
         : {}),
       attemptCount: doc.submission.attemptCount,
     },
+    ...(doc.jobAnalysis ? { jobAnalysis: toJobAnalysis(doc.jobAnalysis) } : {}),
     ...(doc.safeFailureMessage ? { safeFailureMessage: doc.safeFailureMessage } : {}),
     lastActivityAt: doc.lastActivityAt.toISOString(),
     createdAt: doc.createdAt.toISOString(),
@@ -163,9 +174,10 @@ export class MongooseAutomationTaskRepository implements AutomationTaskRepositor
     const created = await AutomationTaskModel.create({
       userId: new Types.ObjectId(input.userId),
       applicationUrl: input.applicationUrl,
-      status: 'QUEUED',
+      status: input.status ?? 'QUEUED',
       selectedResumeId: input.selectedResumeId ? new Types.ObjectId(input.selectedResumeId) : null,
       idempotencyKey: input.idempotencyKey ?? null,
+      jobAnalysis: input.jobAnalysis ? toJobAnalysisSubdocument(input.jobAnalysis) : null,
       lastActivityAt: new Date(),
     });
     return toTaskRecord(created);

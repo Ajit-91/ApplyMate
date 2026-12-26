@@ -9,6 +9,13 @@ import {
   type SkillEntry,
 } from '@applymate/shared-types';
 
+export interface FieldPolicyOverrideEntry {
+  key: string;
+  canShareWithAI: boolean;
+  canUseForAnswerGeneration: boolean;
+  requiresUserApproval: boolean;
+}
+
 export interface UserProfileDocument {
   _id: Types.ObjectId;
   userId: Types.ObjectId;
@@ -18,6 +25,7 @@ export interface UserProfileDocument {
   skills: SkillEntry[];
   projects: ProjectEntry[];
   customAnswers: CustomAnswerEntry[];
+  fieldPolicyOverrides: FieldPolicyOverrideEntry[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -26,8 +34,10 @@ const personalSchema = new Schema<ProfilePersonal>(
   {
     fullName: { type: String, trim: true, maxlength: 120 },
     firstName: { type: String, trim: true, maxlength: 80 },
+    middleName: { type: String, trim: true, maxlength: 80 },
     lastName: { type: String, trim: true, maxlength: 80 },
     email: { type: String, trim: true, lowercase: true, maxlength: 254 },
+    phoneCountryCode: { type: String, trim: true, maxlength: 8 },
     phone: { type: String, trim: true, maxlength: 40 },
     location: { type: String, trim: true, maxlength: 160 },
     city: { type: String, trim: true, maxlength: 100 },
@@ -43,6 +53,13 @@ const personalSchema = new Schema<ProfilePersonal>(
     requiresSponsorship: { type: Boolean },
     willingToRelocate: { type: Boolean },
     salaryExpectation: { type: String, trim: true, maxlength: 120 },
+    currentSalary: { type: String, trim: true, maxlength: 120 },
+    salaryCurrency: { type: String, trim: true, maxlength: 16 },
+    totalExperienceYears: { type: String, trim: true, maxlength: 10 },
+    totalExperienceMonths: { type: String, trim: true, maxlength: 4 },
+    preferredLocations: { type: String, trim: true, maxlength: 240 },
+    gender: { type: String, trim: true, maxlength: 60 },
+    dateOfBirth: { type: String, trim: true, maxlength: 32 },
     earliestStartDate: { type: String, trim: true, maxlength: 32 },
     noticePeriod: { type: String, trim: true, maxlength: 80 },
     pronouns: { type: String, trim: true, maxlength: 40 },
@@ -121,6 +138,16 @@ const customAnswerSchema = new Schema<CustomAnswerEntry>(
   { _id: false },
 );
 
+const fieldPolicyOverrideSchema = new Schema<FieldPolicyOverrideEntry>(
+  {
+    key: { type: String, required: true, trim: true, maxlength: 120 },
+    canShareWithAI: { type: Boolean, required: true },
+    canUseForAnswerGeneration: { type: Boolean, required: true },
+    requiresUserApproval: { type: Boolean, required: true },
+  },
+  { _id: false },
+);
+
 const userProfileSchema = new Schema<UserProfileDocument>(
   {
     userId: {
@@ -156,6 +183,12 @@ const userProfileSchema = new Schema<UserProfileDocument>(
     },
     customAnswers: {
       type: [customAnswerSchema],
+      default: () => [],
+      required: true,
+    },
+    // Stored as an array so dotted keys like "personal.fullName" never conflict with MongoDB dot paths.
+    fieldPolicyOverrides: {
+      type: [fieldPolicyOverrideSchema],
       default: () => [],
       required: true,
     },

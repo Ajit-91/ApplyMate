@@ -1,7 +1,6 @@
-import { Bot, type Context } from 'grammy';
+import { Bot, InlineKeyboard, type Context } from 'grammy';
 import type { Logger } from '@applymate/logger';
-import type { TaskSummary, TelegramNotificationPayload } from '@applymate/shared-types';
-import { taskIdSchema } from '@applymate/validation';
+import type { AnalyzeJobResponse } from '@applymate/shared-types';
 import { ApplyMateApiError, type ApplyMateApiClient } from './api-client.js';
 
 export interface CreateTelegramBotOptions {
@@ -13,42 +12,35 @@ export interface CreateTelegramBotOptions {
 
 const LINK_CODE_PATTERN = /^[a-zA-Z0-9_-]{6,64}$/;
 
-export function buildReviewUrl(publicAppUrl: string, taskId: string): string {
+export function buildSavedJobDetailUrl(publicAppUrl: string, jobId: string): string {
   const base = publicAppUrl.replace(/\/+$/, '');
-  return `${base}/review/${encodeURIComponent(taskId)}`;
+  return `${base}/jobs/${encodeURIComponent(jobId)}`;
 }
 
-export function formatTaskSummary(task: TaskSummary, publicAppUrl: string): string {
-  const stepText =
-    task.totalSteps !== null
-      ? `Step ${task.currentStep} of ${task.totalSteps}`
-      : `Step ${task.currentStep}`;
-
+export function formatJobAnalysisMessage(result: AnalyzeJobResponse): string {
+  const a = result.analysis;
+  const searchNote = a.groundedWithSearch
+    ? `Web-grounded (${a.sources.length} source${a.sources.length === 1 ? '' : 's'})`
+    : 'Limited web sources';
   const lines = [
-    `Task: ${task.taskId}`,
-    `Status: ${task.status}`,
-    `Progress: ${stepText}`,
-    `Approval: ${task.approval.status}`,
-    `Submission: ${task.submission.status}`,
+    `AI Job Analysis — ${a.companyName}`,
+    `Role: ${a.roleTitle}`,
+    `Score: ${a.score}/10 · ${searchNote}`,
+    '',
+    `1. Size: ${a.companySize}`,
+    `2. Funding & outlook: ${a.fundingAndOutlook}`,
+    `3. Reviews & ratings: ${a.reviewsAndRatings}`,
+    `4. Presence & trust: ${a.onlinePresenceAndTrust}`,
+    `5. About & goals: ${a.companyOverviewAndGoals}`,
+    `6. Recommendation: ${a.recommendation}`,
   ];
-
-  if (task.safeFailureMessage) {
-    lines.push(`Note: ${task.safeFailureMessage}`);
+  if (a.companySourcesFound === false) {
+    lines.push(
+      '',
+      `Note: No independent web references were found specifically for ${a.companyName}. Verify manually on LinkedIn.`,
+    );
   }
-
-  if (task.status === 'READY_FOR_REVIEW' || task.status === 'PAUSED_FOR_USER') {
-    lines.push(`Review link: ${buildReviewUrl(publicAppUrl, task.taskId)}`);
-  }
-
-  return lines.join('\n');
-}
-
-export function formatNotificationMessage(payload: TelegramNotificationPayload): string {
-  const lines = [`Task ${payload.taskId}: ${payload.status}`, payload.summary];
-  if (payload.reviewUrl) {
-    lines.push(`Review link: ${payload.reviewUrl}`);
-  }
-  return lines.join('\n');
+  return lines.join('\n').slice(0, 3900);
 }
 
 function getTelegramUserId(ctx: Context): string | null {
@@ -74,10 +66,10 @@ function mapApiErrorToMessage(err: unknown): string {
       return 'Your Telegram account is not linked or the code is invalid/expired. Generate a new link code in ApplyMate.';
     }
     if (err.statusCode === 404) {
-      return 'Task not found for your account.';
+      return 'Item not found for your account.';
     }
-    if (err.statusCode === 409) {
-      return err.message || 'That action is not allowed for the task current status.';
+    if (err.statusCode === 429) {
+      return err.message || 'AI provider quota/rate limit reached. Please try again later.';
     }
     if (err.statusCode === 400) {
       return 'Invalid request. Please check the command arguments and try again.';
@@ -97,13 +89,9 @@ export function createTelegramBot(options: CreateTelegramBotOptions): Bot {
         '',
         'Commands:',
         '/link <code> - Link your Telegram account using a one-time code from ApplyMate',
-        '/status <taskId> - Check task status',
-        '/pause <taskId> - Pause an active task',
-        '/resume <taskId> - Resume a paused task',
-        '/cancel <taskId> - Cancel a task',
-        '/review <taskId> - Get your task review link',
+        '/analyze <https://url> - Get AI company & job analysis (or paste any job URL)',
         '',
-        'Final submission approval always happens inside ApplyMate web review.',
+        'Save promising jobs here, then open them in Chrome to apply with the ApplyMate extension.',
       ].join('\n'),
     );
   });
@@ -137,107 +125,80 @@ export function createTelegramBot(options: CreateTelegramBotOptions): Bot {
     }
   });
 
-  bot.command('status', async (ctx) => {
+  const handleAnalyzeUrl = async (ctx: Context, rawUrl: string) => {
     const telegramUserId = getTelegramUserId(ctx);
-    const parsedTaskId = taskIdSchema.safeParse(extractCommandArg(ctx));
-    if (!telegramUserId || !parsedTaskId.success) {
-      await ctx.reply('Usage: /status <taskId>');
+    if (!telegramUserId) {
+      await ctx.reply('Unable to identify your Telegram user.');
       return;
     }
-
+    const trimmed = rawUrl.trim();
+    if (!trimmed.startsWith('https://')) {
+      await ctx.reply('Usage: /analyze https://careers.example.com/job (HTTPS URLs only).');
+      return;
+    }
+    await ctx.reply('Analyzing company and job posting with AI. This takes ~10-20 seconds...');
     try {
-      const task = await apiClient.getTask(parsedTaskId.data, telegramUserId);
-      await ctx.reply(formatTaskSummary(task, publicAppUrl));
+      const result = await apiClient.analyzeJob(trimmed, telegramUserId);
+      const keyboard = new InlineKeyboard().text('Save to Tasks', `save_job:${result.analysisId}`);
+      await ctx.reply(formatJobAnalysisMessage(result), { reply_markup: keyboard });
     } catch (err) {
       logger.warn(
-        { event: 'telegram.status.failed', taskId: parsedTaskId.data },
-        'Failed to fetch task status',
+        {
+          event: 'telegram.analyze.failed',
+          statusCode: err instanceof ApplyMateApiError ? err.statusCode : undefined,
+        },
+        'Failed to analyze job URL via Telegram',
       );
       await ctx.reply(mapApiErrorToMessage(err));
     }
+  };
+
+  bot.command('analyze', async (ctx) => {
+    await handleAnalyzeUrl(ctx, extractCommandArg(ctx));
   });
 
-  bot.command('pause', async (ctx) => {
+  bot.callbackQuery(/^save_job:([a-fA-F0-9]{24})$/, async (ctx) => {
     const telegramUserId = getTelegramUserId(ctx);
-    const parsedTaskId = taskIdSchema.safeParse(extractCommandArg(ctx));
-    if (!telegramUserId || !parsedTaskId.success) {
-      await ctx.reply('Usage: /pause <taskId>');
+    const analysisId = ctx.match[1];
+    if (!telegramUserId || !analysisId) {
+      await ctx.answerCallbackQuery({ text: 'Invalid request.', show_alert: true });
       return;
     }
-
     try {
-      const task = await apiClient.pauseTask(parsedTaskId.data, telegramUserId);
-      await ctx.reply(`Task paused.\n\n${formatTaskSummary(task, publicAppUrl)}`);
-    } catch (err) {
-      logger.warn(
-        { event: 'telegram.pause.failed', taskId: parsedTaskId.data },
-        'Failed to pause task',
-      );
-      await ctx.reply(mapApiErrorToMessage(err));
-    }
-  });
-
-  bot.command('resume', async (ctx) => {
-    const telegramUserId = getTelegramUserId(ctx);
-    const parsedTaskId = taskIdSchema.safeParse(extractCommandArg(ctx));
-    if (!telegramUserId || !parsedTaskId.success) {
-      await ctx.reply('Usage: /resume <taskId>');
-      return;
-    }
-
-    try {
-      const task = await apiClient.resumeTask(parsedTaskId.data, telegramUserId);
-      await ctx.reply(`Task resumed.\n\n${formatTaskSummary(task, publicAppUrl)}`);
-    } catch (err) {
-      logger.warn(
-        { event: 'telegram.resume.failed', taskId: parsedTaskId.data },
-        'Failed to resume task',
-      );
-      await ctx.reply(mapApiErrorToMessage(err));
-    }
-  });
-
-  bot.command('cancel', async (ctx) => {
-    const telegramUserId = getTelegramUserId(ctx);
-    const parsedTaskId = taskIdSchema.safeParse(extractCommandArg(ctx));
-    if (!telegramUserId || !parsedTaskId.success) {
-      await ctx.reply('Usage: /cancel <taskId>');
-      return;
-    }
-
-    try {
-      const task = await apiClient.cancelTask(parsedTaskId.data, telegramUserId);
-      await ctx.reply(`Task cancelled.\n\n${formatTaskSummary(task, publicAppUrl)}`);
-    } catch (err) {
-      logger.warn(
-        { event: 'telegram.cancel.failed', taskId: parsedTaskId.data },
-        'Failed to cancel task',
-      );
-      await ctx.reply(mapApiErrorToMessage(err));
-    }
-  });
-
-  bot.command('review', async (ctx) => {
-    const telegramUserId = getTelegramUserId(ctx);
-    const parsedTaskId = taskIdSchema.safeParse(extractCommandArg(ctx));
-    if (!telegramUserId || !parsedTaskId.success) {
-      await ctx.reply('Usage: /review <taskId>');
-      return;
-    }
-
-    try {
-      const task = await apiClient.getTask(parsedTaskId.data, telegramUserId);
-      const reviewUrl = buildReviewUrl(publicAppUrl, task.taskId);
+      const saved = await apiClient.saveAnalyzedJob(analysisId, telegramUserId);
+      await ctx.answerCallbackQuery({
+        text: saved.alreadySaved ? 'Already saved to Jobs.' : 'Saved to Jobs!',
+      });
+      const jobUrl = buildSavedJobDetailUrl(publicAppUrl, saved.job.jobId);
+      const doneKeyboard = new InlineKeyboard().url('Open in ApplyMate', jobUrl);
+      await ctx.editMessageReplyMarkup({ reply_markup: doneKeyboard }).catch(() => {});
       await ctx.reply(
-        `Task ${task.taskId} (${task.status})\nReview and approve submission in ApplyMate:\n${reviewUrl}`,
+        saved.alreadySaved
+          ? `This job is already in your saved jobs.\nView details: ${jobUrl}`
+          : `Saved to your jobs (${saved.job.jobId}).\nView AI analysis & details: ${jobUrl}\nOpen the job URL in Chrome and use the ApplyMate extension when ready to apply.`,
       );
     } catch (err) {
       logger.warn(
-        { event: 'telegram.review.failed', taskId: parsedTaskId.data },
-        'Failed to build task review link',
+        {
+          event: 'telegram.save_job.failed',
+          statusCode: err instanceof ApplyMateApiError ? err.statusCode : undefined,
+        },
+        'Failed to save analyzed job from Telegram button',
       );
-      await ctx.reply(mapApiErrorToMessage(err));
+      await ctx.answerCallbackQuery({
+        text: 'Could not save job. It may have expired — re-run /analyze.',
+        show_alert: true,
+      });
     }
+  });
+
+  bot.on('message:text', async (ctx, next) => {
+    const text = ctx.message.text.trim();
+    if (!text.startsWith('/') && /^https:\/\/\S+$/i.test(text)) {
+      await handleAnalyzeUrl(ctx, text);
+      return;
+    }
+    await next();
   });
 
   bot.catch((err) => {

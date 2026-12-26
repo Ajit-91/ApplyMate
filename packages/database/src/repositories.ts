@@ -2,6 +2,7 @@ import type {
   CustomAnswerEntry,
   EducationEntry,
   ExperienceEntry,
+  ProfileFieldAiPolicy,
   ProfilePersonal,
   ProjectEntry,
   SkillEntry,
@@ -64,6 +65,7 @@ export interface UpsertUserProfileInput {
   skills: SkillEntry[];
   projects: ProjectEntry[];
   customAnswers: CustomAnswerEntry[];
+  fieldPolicyOverrides?: Record<string, ProfileFieldAiPolicy>;
 }
 
 export interface UserProfileRepository {
@@ -209,6 +211,36 @@ export class MongooseRefreshTokenRepository implements RefreshTokenRepository {
   }
 }
 
+function overridesArrayToRecord(
+  entries:
+    | ReadonlyArray<{
+        key: string;
+        canShareWithAI: boolean;
+        canUseForAnswerGeneration: boolean;
+        requiresUserApproval: boolean;
+      }>
+    | undefined,
+): Record<string, ProfileFieldAiPolicy> {
+  const out: Record<string, ProfileFieldAiPolicy> = {};
+  for (const entry of entries ?? []) {
+    out[entry.key] = {
+      canShareWithAI: entry.canShareWithAI,
+      canUseForAnswerGeneration: entry.canUseForAnswerGeneration,
+      requiresUserApproval: entry.requiresUserApproval,
+    };
+  }
+  return out;
+}
+
+function overridesRecordToArray(record: Record<string, ProfileFieldAiPolicy> | undefined) {
+  return Object.entries(record ?? {}).map(([key, policy]) => ({
+    key,
+    canShareWithAI: policy.canShareWithAI,
+    canUseForAnswerGeneration: policy.canUseForAnswerGeneration,
+    requiresUserApproval: policy.requiresUserApproval,
+  }));
+}
+
 function toUserProfile(doc: {
   userId: Types.ObjectId;
   personal: ProfilePersonal;
@@ -217,6 +249,12 @@ function toUserProfile(doc: {
   skills: SkillEntry[];
   projects: ProjectEntry[];
   customAnswers: CustomAnswerEntry[];
+  fieldPolicyOverrides?: ReadonlyArray<{
+    key: string;
+    canShareWithAI: boolean;
+    canUseForAnswerGeneration: boolean;
+    requiresUserApproval: boolean;
+  }>;
   createdAt: Date;
   updatedAt: Date;
 }): UserProfile {
@@ -228,6 +266,7 @@ function toUserProfile(doc: {
     skills: doc.skills,
     projects: doc.projects,
     customAnswers: doc.customAnswers,
+    fieldPolicyOverrides: overridesArrayToRecord(doc.fieldPolicyOverrides),
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };
@@ -255,6 +294,7 @@ export class MongooseUserProfileRepository implements UserProfileRepository {
           skills: input.skills,
           projects: input.projects,
           customAnswers: input.customAnswers,
+          fieldPolicyOverrides: overridesRecordToArray(input.fieldPolicyOverrides),
         },
       },
       {

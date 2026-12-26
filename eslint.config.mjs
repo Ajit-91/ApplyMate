@@ -39,10 +39,16 @@ export default tseslint.config(
     },
   },
   {
-    files: ['apps/web/**/*.ts', 'apps/web/**/*.tsx'],
+    files: [
+      'apps/web/**/*.ts',
+      'apps/web/**/*.tsx',
+      'apps/extension/**/*.ts',
+      'apps/extension/**/*.tsx',
+    ],
     languageOptions: {
       globals: {
         ...globals.browser,
+        chrome: 'readonly',
       },
     },
   },

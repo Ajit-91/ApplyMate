@@ -9,6 +9,7 @@ export class AIProviderError extends Error {
   public readonly retryable: boolean;
   public readonly provider: string;
   public readonly model: string;
+  public readonly detail?: string;
 
   constructor(options: {
     category: AiErrorCategory;
@@ -16,6 +17,7 @@ export class AIProviderError extends Error {
     retryable: boolean;
     provider: string;
     model: string;
+    detail?: string;
   }) {
     super(options.message);
     this.name = 'AIProviderError';
@@ -23,6 +25,9 @@ export class AIProviderError extends Error {
     this.retryable = options.retryable;
     this.provider = options.provider;
     this.model = options.model;
+    if (options.detail !== undefined) {
+      this.detail = options.detail;
+    }
   }
 }
 

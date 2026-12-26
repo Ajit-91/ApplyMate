@@ -43,7 +43,22 @@ async function main(): Promise<void> {
   process.once('SIGTERM', () => shutdown('SIGTERM'));
 
   logger.info({ apiBaseUrl: env.API_BASE_URL }, 'Starting ApplyMate Telegram bot');
-  await bot.start();
+  try {
+    await bot.start({
+      onStart: (botInfo) => {
+        logger.info({ username: botInfo.username }, 'Telegram bot polling active');
+      },
+    });
+  } catch (err) {
+    logger.error(
+      {
+        errorName: err instanceof Error ? err.name : 'UnknownError',
+        errorMessage: err instanceof Error ? err.message : 'Telegram bot failed to start',
+      },
+      'Telegram bot stopped due to an error',
+    );
+    process.exitCode = 1;
+  }
 }
 
 void main();

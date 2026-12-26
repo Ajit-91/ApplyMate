@@ -110,6 +110,7 @@ function createInMemoryRepos() {
         skills: structuredClone(input.skills),
         projects: structuredClone(input.projects),
         customAnswers: structuredClone(input.customAnswers),
+        fieldPolicyOverrides: structuredClone(input.fieldPolicyOverrides ?? {}),
         createdAt: existing ? existing.createdAt : now,
         updatedAt: now,
       };
@@ -539,6 +540,94 @@ describe('Phase 1 Auth, Tokens, CSRF, Rate Limit, Profile CRUD & Authorization',
       assert.ok(regText.includes('personal.salaryExpectation'));
       assert.ok(!regText.includes('120000 USD'));
       assert.ok(!regText.includes('Alice Candidate'));
+
+      // User A saves per-user field policy overrides (isolated from User B)
+      const overridePatchRes = await fetch(`${ctx.baseUrl}/api/v1/profile`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: cookieHeader(cookiesA),
+          Origin: 'http://localhost:5173',
+        },
+        body: JSON.stringify({
+          fieldPolicyOverrides: {
+            'personal.gender': {
+              canShareWithAI: false,
+              canUseForAnswerGeneration: false,
+              requiresUserApproval: false,
+            },
+            'personal.fullName': {
+              canShareWithAI: true,
+              canUseForAnswerGeneration: true,
+              requiresUserApproval: true,
+            },
+          },
+        }),
+      });
+      assert.equal(overridePatchRes.status, 200);
+      const overridePatchBody = await overridePatchRes.json();
+      assert.equal(
+        overridePatchBody.profile.fieldPolicyOverrides['personal.gender'].requiresUserApproval,
+        false,
+      );
+      assert.equal(
+        overridePatchBody.profile.fieldPolicyOverrides['personal.fullName'].requiresUserApproval,
+        true,
+      );
+
+      // User A sees overridden policies in GET /api/v1/profile/field-registry
+      const regAResp = await fetch(`${ctx.baseUrl}/api/v1/profile/field-registry`, {
+        headers: { Cookie: cookieHeader(cookiesA) },
+      });
+      assert.equal(regAResp.status, 200);
+      const regABody = await regAResp.json();
+      const genderA = regABody.fields.find((f) => f.key === 'personal.gender');
+      const fullNameA = regABody.fields.find((f) => f.key === 'personal.fullName');
+      assert.deepEqual(genderA.aiPolicy, {
+        canShareWithAI: false,
+        canUseForAnswerGeneration: false,
+        requiresUserApproval: false,
+      });
+      assert.deepEqual(fullNameA.aiPolicy, {
+        canShareWithAI: true,
+        canUseForAnswerGeneration: true,
+        requiresUserApproval: true,
+      });
+
+      // User B still receives untouched global defaults
+      const regBResp = await fetch(`${ctx.baseUrl}/api/v1/profile/field-registry`, {
+        headers: { Cookie: cookieHeader(cookiesB) },
+      });
+      assert.equal(regBResp.status, 200);
+      const regBBody = await regBResp.json();
+      const genderB = regBBody.fields.find((f) => f.key === 'personal.gender');
+      const fullNameB = regBBody.fields.find((f) => f.key === 'personal.fullName');
+      assert.equal(genderB.aiPolicy.requiresUserApproval, true);
+      assert.equal(fullNameB.aiPolicy.requiresUserApproval, false);
+
+      // Unknown field key in fieldPolicyOverrides rejected with 400 VALIDATION_ERROR
+      const badOverrideRes = await fetch(`${ctx.baseUrl}/api/v1/profile`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: cookieHeader(cookiesA),
+          Origin: 'http://localhost:5173',
+        },
+        body: JSON.stringify({
+          fieldPolicyOverrides: {
+            'personal.ssn': {
+              canShareWithAI: false,
+              canUseForAnswerGeneration: false,
+              requiresUserApproval: true,
+            },
+          },
+        }),
+      });
+      assert.equal(badOverrideRes.status, 400);
+      assert.equal(
+        apiErrorEnvelopeSchema.parse(await badOverrideRes.json()).error.code,
+        'VALIDATION_ERROR',
+      );
 
       // Invalid URL scheme rejected -> 400
       const badUrlRes = await fetch(`${ctx.baseUrl}/api/v1/profile`, {

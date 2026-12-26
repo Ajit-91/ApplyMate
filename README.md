@@ -1,107 +1,107 @@
 # ApplyMate
 
-ApplyMate is a modular, privacy-conscious form automation platform. Its first priority is reliable automation of user-provided URLs—not job discovery.
+ApplyMate is a privacy-conscious **job analysis, saved-job tracking, and Chrome-extension autofill** platform.
 
-A user supplies a form URL. ApplyMate inspects the form, maps fields to the user's manually maintained profile, fills and verifies the form, supports multi-step flows, and pauses for human review. **The user must explicitly approve the final submission.**
+Paste a job URL in the web app or Telegram to get a brief **web-grounded 6-point AI review** (company size from LinkedIn/web, funding & outlook, AmbitionBox/Glassdoor reviews, online presence & trust, overview/goals, and score). Save promising roles to **Saved Jobs**, then open them in Chrome and use the **ApplyMate MV3 Extension** to preview and fill forms right inside your own browser session. **You always review and click Submit yourself.**
 
 ## Product principles
-1. The automation engine is independent of the web UI, Telegram, and any particular entry point.
-2. AI interprets form metadata; backend policy resolves user data; Playwright interacts with the browser.
-3. Never guess high-impact answers such as salary, work authorization, legal declarations, or eligibility.
-4. Never bypass CAPTCHA, anti-bot controls, MFA, or website access restrictions. Pause for the user.
-5. Never submit without explicit, recorded user approval.
-6. Persist progress and recover from browser/process loss. Do not rely on an indefinitely running browser.
-7. Do not expose credentials, personal values, browser debugging ports, or VNC ports.
-8. Build and validate one roadmap phase at a time. Stop for user approval before beginning the next phase.
+1. AI interprets form metadata and public job/company pages; backend policy resolves user data; the Chrome extension fills your live tab.
+2. Actual profile values are never sent to AI for form mapping or job analysis.
+3. Never guess high-impact answers such as salary, work authorization, legal declarations, or demographics — sensitive/approval-required fields start unchecked in the extension.
+4. Never bypass CAPTCHA, anti-bot controls, MFA, or website access restrictions.
+5. Never click a final Submit button automatically.
+6. Build and validate one roadmap phase at a time. Stop for user approval before beginning the next phase.
 
-## Monorepo Layout & Workspace Boundaries
+## Monorepo Layout (12 workspaces)
 This repository uses **npm workspaces** (`apps/*`, `packages/*`) with TypeScript strict mode and ESM (`"type": "module"`).
 
 ```text
 applymate/
 ├── apps/
-│   ├── api/              # Express HTTP API (/health, /ready, /api/v1/*, /api/v1/internal/*)
-│   ├── browser-worker/   # Playwright/Chromium worker, SSRF guard, detection, and execution adapter
-│   ├── telegram-bot/     # grammY Telegram bot adapter (pure API client; no engine/DB imports)
-│   └── web/              # React + TypeScript + Tailwind CSS (Vite): landing, auth, profile, resumes, review
+│   ├── api/              # Express HTTP API (/health, /ready, /api/v1/*, /api/v1/jobs/*, /api/v1/extension/*, /api/v1/internal/telegram/*)
+│   ├── extension/        # Chrome Extension (Manifest V3) side panel & on-demand content script
+│   ├── telegram-bot/     # grammY Telegram bot adapter (pure API client: /start, /link, /analyze, inline Save to Jobs)
+│   └── web/              # React + TypeScript + Tailwind CSS (Vite): landing, auth, dashboard, saved jobs, profile, resumes
 ├── packages/
-│   ├── shared-types/     # Runtime-independent shared contracts (auth, profile, tasks, queue, telegram)
-│   ├── validation/       # Zod schemas for env, envelopes, auth, profile, resumes, tasks, and telegram
-│   ├── logger/           # Pino logger factory with mandatory secret/PII/signed-URL/token redaction
-│   ├── field-registry/   # Policy-controlled profile key allowlist and AI-sharing rules
+│   ├── shared-types/     # Runtime-independent shared contracts (auth, profile, saved jobs, job analysis, extension, telegram)
+│   ├── validation/       # Zod schemas for env, envelopes, auth, profile, resumes, saved jobs, job analysis, telegram, extension
+│   ├── logger/           # Pino logger factory with mandatory secret/PII/key/token redaction
+│   ├── field-registry/   # Policy-controlled 36-key profile allowlist and AI-sharing rules
 │   ├── storage/          # Private Backblaze B2 S3-compatible presigned storage client
-│   ├── ai-provider/      # AIProvider interface, Gemini adapter, sanitization, and policy validator
-│   ├── automation-engine/# UI/HTTP/Telegram-independent execution engine, recovery, checkpoints, submission
-│   ├── queue/            # Minimal BullMQ + Redis producer enforcing ID-only job payloads
+│   ├── ai-provider/      # Tavily search, Gemini/Groq/OpenRouter job analyzers, FallbackJobAnalyzer, FieldMappingService, sanitizer
+│   ├── automation-engine/# Shared allowlist value resolution (used by ExtensionService)
 │   └── database/         # Mongoose ODM connection, models, and repositories
 ├── tests/                # Root Vitest smoke test and pure-Node test suite (tests/node/*.test.mjs)
 ├── .github/workflows/    # GitHub Actions CI smoke workflow
-├── docs/                 # Authoritative project documentation and roadmap
-└── .agent/workflows/     # Implementation and code-review workflows
+└── docs/                 # Authoritative project documentation and roadmap
 ```
 
-### Dependency Rules
-- `apps/web` may import `@applymate/shared-types` (never server-only packages like `@applymate/logger`, `@applymate/validation`, `@applymate/database`, or `@applymate/field-registry`).
-- `apps/api` consumes `@applymate/shared-types`, `@applymate/validation`, `@applymate/logger`, `@applymate/field-registry`, and `@applymate/database`.
-- `apps/browser-worker` consumes `@applymate/shared-types`, `@applymate/validation`, and `@applymate/logger`.
-- `@applymate/validation`, `@applymate/field-registry`, and `@applymate/database` depend on `@applymate/shared-types`.
-- `@applymate/shared-types` and `@applymate/logger` have no internal workspace dependencies.
-- Future packages/apps (such as job discovery integrations) will be created only in the phase that introduces a real consumer.
-
-## Web Routes (Phase 1)
+## Web Routes
 - `/` — Landing page (product overview, safeguards, auth CTAs)
-- `/login` — Email/password sign-in
+- `/login` — Email/password sign-in (redirects to `/dashboard`)
 - `/register` — Email/password account creation (12-char min / 72-byte max)
-- `/profile` — Protected structured profile editor and read-only Field Registry policy viewer
-- `/resumes` — Protected PDF resume upload, list, default selection, rename, short-lived download, and delete
+- `/dashboard` — **Analyze a Job URL** (6-point AI preview + **Save to Jobs**), **Saved Jobs** tracker (`SAVED`, `APPLIED`, `INTERVIEWING`, `REJECTED`, `SKIPPED`, `ARCHIVED`), and **Telegram Connection** card
+- `/jobs/:jobId` — Saved job detail view (status selector, editable notes, **Open job URL ↗**, delete, and saved **AI Job Analysis** with separated Company Sources vs. Job Platform References)
+- `/profile` — Structured profile editor + editable per-user **Field Registry** policy table (with hover tooltips)
+- `/resumes` — Private Backblaze B2 PDF resume upload, list, default selection, rename, download, and delete
 
-## API Endpoints (Through Phase 8)
+## Active API Endpoints
 - `GET /health`, `GET /ready`
-- `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`
-- `GET /api/v1/profile`, `PUT /api/v1/profile`, `PATCH /api/v1/profile`, `GET /api/v1/profile/field-registry`
-- `POST /api/v1/resumes/upload-intent`, `POST /api/v1/resumes/complete`, `GET /api/v1/resumes`, `GET /api/v1/resumes/:resumeId`, `GET /api/v1/resumes/:resumeId/download`, `PATCH /api/v1/resumes/:resumeId`, `DELETE /api/v1/resumes/:resumeId`
-- `GET /api/v1/automation/tasks/:taskId/review`, `POST /api/v1/automation/tasks/:taskId/approve-submission`, `GET /api/v1/automation/tasks/:taskId/audit`
-- `POST /api/v1/automation/tasks`, `GET /api/v1/automation/tasks`, `GET /api/v1/automation/tasks/:taskId`, `POST /api/v1/automation/tasks/:taskId/{pause,resume,cancel}`, `GET /api/v1/automation/tasks/:taskId/events`
-- `POST /api/v1/telegram/link-code`, `GET /api/v1/telegram/status`, `DELETE /api/v1/telegram/link`
-- Internal worker (`x-worker-token`): `POST /api/v1/internal/worker/tasks/:taskId/{claim,status,checkpoint}`, `GET /api/v1/internal/worker/tasks/:taskId/{profile-values,approval}`
-- Internal Telegram (`x-telegram-service-token`): `POST /api/v1/internal/telegram/complete-link`, `GET /api/v1/internal/telegram/tasks/:taskId`, `POST /api/v1/internal/telegram/tasks/:taskId/{pause,resume,cancel}`
+- Auth: `POST /api/v1/auth/{register,login,refresh,logout}`, `GET /api/v1/auth/me`
+- Profile & Field Registry: `GET/PUT/PATCH /api/v1/profile`, `GET /api/v1/profile/field-registry`
+- Resumes: `POST /api/v1/resumes/{upload-intent,complete}`, `GET /api/v1/resumes`, `GET/PATCH/DELETE /api/v1/resumes/:resumeId`, `GET /api/v1/resumes/:resumeId/download`
+- Saved Jobs & AI Analysis: `GET /api/v1/jobs`, `POST /api/v1/jobs/analyze`, `POST /api/v1/jobs/from-analysis`, `GET/PATCH/DELETE /api/v1/jobs/:jobId`
+- Chrome Extension (Bearer JWT + `chrome-extension://` CORS): `POST /api/v1/extension/auth/{login,refresh,logout}`, `POST /api/v1/extension/{map-and-resolve,mark-applied}`
+- Telegram user routes: `POST /api/v1/telegram/link-code`, `GET /api/v1/telegram/status`, `DELETE /api/v1/telegram/link`
+- Telegram internal (`x-telegram-service-token`): `POST /api/v1/internal/telegram/{complete-link,analyze-job,save-analyzed-job}`
 
-## Health & Error Conventions
-- `GET /health` (liveness) returns `HealthResponse`: `{ status: "ok" | "degraded", service, version, timestamp }`.
-- `GET /ready` (readiness) returns `ReadinessResponse`: `{ status: "ready" | "not_ready", service, version, timestamp, checks }`.
-- Errors return `ApiErrorEnvelope`: `{ error: { code, message, requestId, details } }`. Stack traces, secrets, and internal infrastructure details are never returned.
-- Every response includes an opaque `x-request-id` header. `x-powered-by` is disabled.
+## Telegram Bot Commands
+- `/start` — Help overview
+- `/link <code>` — One-time link to your ApplyMate account (code generated in `/dashboard`)
+- `/analyze <https://url>` *(or paste any plain `https://` job URL)* — Returns the 6-point AI analysis, score, and an inline **Save to Tasks** button linking straight to `/jobs/:jobId`
 
 ## Local Setup & Commands
 Requires **Node.js `>=22.12.0`** and **npm** (bundled with Node.js). Do not use pnpm or Yarn.
 
 ```sh
-npm install          # Generate/update dependencies (use `npm ci` in CI)
+npm install          # Install dependencies (use `npm ci` in CI)
 cp .env.example .env # Local environment placeholders (never commit `.env`)
+npm run dev          # Launch API, Web, and Telegram Bot in separate terminals (Windows)
 npm run format:check # Prettier check
 npm run lint         # ESLint across workspaces
-npm run typecheck    # Build shared packages and typecheck all workspaces
-npm run test:node    # Build packages/api/worker and run pure-Node unit/integration tests
-npm run test         # Build shared packages, run workspace Vitest tests, and root smoke test (CI/Linux)
-npm run build        # Build all packages and apps
+npm run typecheck    # Build shared packages and typecheck all 12 workspaces
+npm run test:node    # Build packages/api/telegram-bot and run Node integration tests
+npm run test         # Build shared packages, run workspace Vitest tests, and root smoke test
+npm run build        # Build all packages and apps (including apps/extension/dist)
 ```
 
 > **Windows Note:** In PowerShell environments where `npm.ps1` is restricted, run `npm.cmd` instead.
 
-## Read these files first
+### Recommended AI Job Analysis `.env` keys
+```env
+GEMINI_API_KEY=...
+GEMINI_MODEL=gemini-2.5-flash
+GEMINI_FALLBACK_MODELS=gemini-2.5-flash-lite
+TAVILY_API_KEY=...
+GROQ_API_KEY=...
+GROQ_MODEL=openai/gpt-oss-120b
+```
+Fallback order: `gemini:gemini-2.5-flash` → `groq:openai/gpt-oss-120b` → `gemini:gemini-2.5-flash-lite` (plus optional `openrouter:openrouter/free` if `OPENROUTER_API_KEY` is set).
+
+### Chrome Extension
+Run `npm run build` (or `npm run build --workspace=@applymate/extension`) and load **`apps/extension/dist`** unpacked via `chrome://extensions`.
+
+## Planned Next Phases (see `docs/phase-wise-roadmap.md`)
+- **Phase 10:** Interview Brief & Prep Pack (when status = `INTERVIEWING`)
+- **Phase 11:** Opt-in Profile-to-JD Gap & STAR Story Mapper
+- **Phase 12:** Salary & Offer Prep Card
+- **Phase 13:** Telegram Interview Reminders
+- **Phase 14:** Job discovery (deferred)
+- **Phase 15:** Production hardening
+
+## Authoritative Docs
 - `AGENTS.md` — mandatory implementation instructions.
-- `docs/product-requirements.md` — scope and product behavior.
-- `docs/system-architecture.md` — components and boundaries.
-- `docs/technical-decisions.md` — approved stack and constraints.
-- `docs/phase-wise-roadmap.md` — implementation sequence and acceptance criteria.
+- `docs/phase-wise-roadmap.md` — implementation sequence, current status, and upcoming phases.
+- `docs/technical-decisions.md` — approved stack, constraints, and resolved decisions.
+- `docs/decision-log.md` — concise architectural decision history.
 - `docs/security-guidelines.md` — security requirements.
-- `.agent/workflows/implement-phase.md` — how to execute a phase.
-- `.agent/workflows/code-review.md` — review checklist.
-
-## Initial stack
-React + TypeScript + Tailwind; Node.js + Express + TypeScript; MongoDB Atlas; Playwright + Chromium; Gemini behind a provider interface; Backblaze B2; BullMQ + Upstash Redis; Render for web/API; Oracle Cloud Ubuntu VM (1 GB RAM) for browser worker; grammY for Telegram; Zod; Pino; Vitest; GitHub Actions; npm workspaces.
-
-The Oracle VM is severely resource-constrained. Start with one browser session at a time and benchmark. Remote viewing is optional and should only run for user intervention. Proposed Xvfb + x11vnc + noVNC + websockify is a prototype, not a guaranteed fit.
-
-## Current status
-Phase 8 (Automation API and Telegram) is implemented and verified with API integration, SSRF rejection, idempotency, worker protocol auth, ID-only queue payload, Telegram bot command, and account-link expiry/replay tests; awaiting explicit user approval before starting Phase 9 (Dashboard and tracking). See `docs/phase-wise-roadmap.md` and `infrastructure/oracle/README.md` for details. Job discovery is deliberately deferred to Phase 10.

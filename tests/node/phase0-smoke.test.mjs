@@ -9,12 +9,10 @@ import {
   assertProductionApiEnv,
   healthResponseSchema,
   parseApiEnv,
-  parseWorkerEnv,
   readinessResponseSchema,
 } from '@applymate/validation';
 import { createLogger } from '@applymate/logger';
 import { createApp } from '../../apps/api/dist/app.js';
-import { bootWorker, describeWorkerStartup } from '../../apps/browser-worker/dist/worker.js';
 
 function createMemorySink() {
   const chunks = [];
@@ -39,7 +37,7 @@ function createMemorySink() {
 
 describe('phase 0 foundation (node test)', () => {
   it('resolves packages, validates env without leaking secrets, and enforces prod requirements', () => {
-    assert.deepEqual([...SERVICE_NAMES], ['api', 'web', 'browser-worker']);
+    assert.deepEqual([...SERVICE_NAMES], ['api', 'web']);
     const apiEnv = parseApiEnv({ NODE_ENV: 'test', PORT: '', B2_ENDPOINT: '' });
     assert.equal(apiEnv.PORT, 3000);
     assert.equal(apiEnv.B2_ENDPOINT, undefined);
@@ -53,11 +51,6 @@ describe('phase 0 foundation (node test)', () => {
 
     const prodWeak = parseApiEnv({ NODE_ENV: 'production', JWT_ACCESS_SECRET: 'short' });
     assert.throws(() => assertProductionApiEnv(prodWeak), EnvValidationError);
-
-    const wEnv = parseWorkerEnv({ NODE_ENV: 'test', WORKER_SERVICE_TOKEN: 'tok-xyz' });
-    const summary = describeWorkerStartup(wEnv);
-    assert.equal(summary.serviceTokenConfigured, true);
-    assert.ok(!JSON.stringify(summary).includes('tok-xyz'));
   });
 
   it('redacts secrets, emails, tokens, and profile data in Pino logs', () => {
@@ -85,7 +78,6 @@ describe('phase 0 foundation (node test)', () => {
     assert.equal(rec.education, '[REDACTED]');
     assert.equal(rec.resumeUrl, '[REDACTED]');
     assert.equal(rec.safe, 'visible');
-    bootWorker(parseWorkerEnv({ NODE_ENV: 'test' }), logger);
     assert.ok(randomUUID().length > 0);
   });
 

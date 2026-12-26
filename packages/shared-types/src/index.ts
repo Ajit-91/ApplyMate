@@ -1,4 +1,4 @@
-export const SERVICE_NAMES = ['api', 'web', 'browser-worker'] as const;
+export const SERVICE_NAMES = ['api', 'web'] as const;
 export type ServiceName = (typeof SERVICE_NAMES)[number];
 
 export const HEALTH_STATUSES = ['ok', 'degraded'] as const;
@@ -85,8 +85,10 @@ export interface ProfileFieldDefinition {
 export interface ProfilePersonal {
   fullName?: string;
   firstName?: string;
+  middleName?: string;
   lastName?: string;
   email?: string;
+  phoneCountryCode?: string;
   phone?: string;
   location?: string;
   city?: string;
@@ -102,6 +104,13 @@ export interface ProfilePersonal {
   requiresSponsorship?: boolean;
   willingToRelocate?: boolean;
   salaryExpectation?: string;
+  currentSalary?: string;
+  salaryCurrency?: string;
+  totalExperienceYears?: string;
+  totalExperienceMonths?: string;
+  preferredLocations?: string;
+  gender?: string;
+  dateOfBirth?: string;
   earliestStartDate?: string;
   noticePeriod?: string;
   pronouns?: string;
@@ -171,6 +180,7 @@ export interface UserProfile {
   skills: SkillEntry[];
   projects: ProjectEntry[];
   customAnswers: CustomAnswerEntry[];
+  fieldPolicyOverrides?: Record<string, ProfileFieldAiPolicy>;
   createdAt: string;
   updatedAt: string;
 }
@@ -367,6 +377,7 @@ export interface MappingResult {
 // ---- Phase 6: Form execution engine ----
 
 export const TASK_STATUSES = [
+  'SAVED',
   'QUEUED',
   'STARTING',
   'INSPECTING',
@@ -401,6 +412,9 @@ export type FieldExecutionStatus = (typeof FIELD_EXECUTION_STATUSES)[number];
 export interface TaskFieldState {
   fieldId: string;
   stepKey: string;
+  label?: string;
+  fieldType?: DetectedFieldType;
+  required?: boolean;
   profileKey: string | null;
   mappingKind: MappingKind;
   status: FieldExecutionStatus;
@@ -499,6 +513,9 @@ export interface TaskSubmissionRecord {
 export interface ReviewFieldSummary {
   fieldId: string;
   stepKey: string;
+  label?: string;
+  fieldType?: DetectedFieldType;
+  required?: boolean;
   profileKey: string | null;
   mappingKind: MappingKind;
   status: FieldExecutionStatus;
@@ -535,6 +552,88 @@ export interface AuditEventRecord {
 
 // ---- Phase 8: Automation API, Queue & Telegram ----
 
+export interface JobAnalysisSource {
+  title: string;
+  url: string;
+  kind?: 'company' | 'platform';
+}
+
+export interface JobAnalysis {
+  companyName: string;
+  roleTitle: string;
+  companySize: string;
+  fundingAndOutlook: string;
+  reviewsAndRatings: string;
+  onlinePresenceAndTrust: string;
+  companyOverviewAndGoals: string;
+  recommendation: string;
+  score: number;
+  sources: JobAnalysisSource[];
+  groundedWithSearch: boolean;
+  companySourcesFound?: boolean;
+  provider: string;
+  model: string;
+  analyzedAt: string;
+}
+
+export interface AnalyzeJobResponse {
+  analysisId: string;
+  applicationUrl: string;
+  analysis: JobAnalysis;
+  expiresAt: string;
+}
+
+// ---- Saved Jobs (extension-first workflow, separate from legacy automation_tasks) ----
+
+export const SAVED_JOB_STATUSES = [
+  'SAVED',
+  'APPLIED',
+  'INTERVIEWING',
+  'REJECTED',
+  'SKIPPED',
+  'ARCHIVED',
+] as const;
+
+export type SavedJobStatus = (typeof SAVED_JOB_STATUSES)[number];
+
+export const SAVED_JOB_SOURCES = ['web', 'telegram', 'extension'] as const;
+export type SavedJobSource = (typeof SAVED_JOB_SOURCES)[number];
+
+export interface SavedJobOutreach {
+  linkedinConnectionNote: string;
+  linkedinDm: string;
+  emailSubject: string;
+  emailBody: string;
+  usedProfileKeys: string[];
+  provider: string;
+  model: string;
+  generatedAt: string;
+}
+
+export const OUTREACH_TARGETS = ['all', 'linkedinConnectionNote', 'linkedinDm', 'email'] as const;
+
+export type OutreachTarget = (typeof OUTREACH_TARGETS)[number];
+
+export interface SavedJobSummary {
+  jobId: string;
+  applicationUrl: string;
+  source: SavedJobSource;
+  status: SavedJobStatus;
+  selectedResumeId: string | null;
+  notes: string | null;
+  jobDescription?: string | null;
+  jobAnalysis?: JobAnalysis;
+  outreach?: SavedJobOutreach;
+  appliedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SaveJobFromAnalysisResponse {
+  job: SavedJobSummary;
+  alreadySaved: boolean;
+}
+
 export interface TaskSummary {
   taskId: string;
   applicationUrl: string;
@@ -545,6 +644,7 @@ export interface TaskSummary {
   reviewVersion: number;
   approval: TaskApprovalRecord;
   submission: TaskSubmissionRecord;
+  jobAnalysis?: JobAnalysis;
   safeFailureMessage?: string;
   lastActivityAt: string;
   createdAt: string;
@@ -579,4 +679,54 @@ export interface TelegramNotificationPayload {
   status: TaskStatus;
   summary: string;
   reviewUrl?: string;
+}
+
+// ---- Chrome Extension (MV3) ----
+
+export interface ExtensionAuthResponse {
+  user: UserPublic;
+  accessToken: string;
+  accessTokenExpiresAt: string;
+  refreshToken: string;
+  refreshTokenExpiresAt: string;
+}
+
+export interface ExtensionFieldFillItem {
+  fieldId: string;
+  label: string;
+  fieldType: DetectedFieldType;
+  required: boolean;
+  locatorHint: DetectedFieldLocatorHint;
+  profileKey: string | null;
+  mappingKind: MappingKind;
+  confidence: number;
+  resolvedValue: string | boolean | null;
+  requiresApproval: boolean;
+  checkedByDefault: boolean;
+  reason?: string;
+}
+
+export interface ExtensionMapRequest {
+  pageUrl: string;
+  snapshot: FormSnapshot;
+  resumeId?: string;
+}
+
+export interface ExtensionMapResponse {
+  pageUrl: string;
+  stepTitle: string;
+  fields: ExtensionFieldFillItem[];
+  experience: ExperienceEntry[];
+  education: EducationEntry[];
+  resume: ResumeDownloadResponse | null;
+  aiProvider: string;
+  aiModel: string;
+  latencyMs: number;
+  rejectedCount: number;
+}
+
+export interface ExtensionMarkAppliedRequest {
+  applicationUrl: string;
+  resumeId?: string;
+  notes?: string;
 }

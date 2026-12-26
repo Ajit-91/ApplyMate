@@ -6,6 +6,7 @@ import {
   type SubmissionStatus,
   type TaskStatus,
 } from '@applymate/shared-types';
+import { jobAnalysisSubdocumentSchema, type JobAnalysisSubdocument } from './job-analysis.model.js';
 
 export interface AutomationTaskDocument {
   _id: Types.ObjectId;
@@ -37,6 +38,7 @@ export interface AutomationTaskDocument {
     confirmationReference: string | null;
     attemptCount: number;
   };
+  jobAnalysis?: JobAnalysisSubdocument | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -163,6 +165,10 @@ const automationTaskSchema = new Schema<AutomationTaskDocument>(
         required: true,
         min: 0,
       },
+    },
+    jobAnalysis: {
+      type: jobAnalysisSubdocumentSchema,
+      default: null,
     },
   },
   {

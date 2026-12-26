@@ -39,6 +39,17 @@ export const FIELD_REGISTRY: readonly ProfileFieldDefinition[] = [
     sensitivity: 'personal',
   },
   {
+    key: 'personal.middleName',
+    description: 'Middle name',
+    category: 'identity',
+    aiPolicy: {
+      canShareWithAI: true,
+      canUseForAnswerGeneration: false,
+      requiresUserApproval: false,
+    },
+    sensitivity: 'personal',
+  },
+  {
     key: 'personal.lastName',
     description: 'Last / family name',
     category: 'identity',
@@ -63,6 +74,17 @@ export const FIELD_REGISTRY: readonly ProfileFieldDefinition[] = [
   {
     key: 'personal.email',
     description: 'Primary contact email address',
+    category: 'contact',
+    aiPolicy: {
+      canShareWithAI: true,
+      canUseForAnswerGeneration: false,
+      requiresUserApproval: false,
+    },
+    sensitivity: 'personal',
+  },
+  {
+    key: 'personal.phoneCountryCode',
+    description: 'Phone calling / country dial code (e.g. +91, +1)',
     category: 'contact',
     aiPolicy: {
       canShareWithAI: true,
@@ -229,6 +251,83 @@ export const FIELD_REGISTRY: readonly ProfileFieldDefinition[] = [
     key: 'personal.salaryExpectation',
     description: 'Desired compensation or salary range',
     category: 'compensation',
+    aiPolicy: {
+      canShareWithAI: false,
+      canUseForAnswerGeneration: false,
+      requiresUserApproval: true,
+    },
+    sensitivity: 'sensitive',
+  },
+  {
+    key: 'personal.currentSalary',
+    description: 'Current compensation or salary',
+    category: 'compensation',
+    aiPolicy: {
+      canShareWithAI: false,
+      canUseForAnswerGeneration: false,
+      requiresUserApproval: true,
+    },
+    sensitivity: 'sensitive',
+  },
+  {
+    key: 'personal.salaryCurrency',
+    description: 'Currency for compensation fields (e.g. INR, USD)',
+    category: 'compensation',
+    aiPolicy: {
+      canShareWithAI: false,
+      canUseForAnswerGeneration: false,
+      requiresUserApproval: true,
+    },
+    sensitivity: 'sensitive',
+  },
+  {
+    key: 'personal.totalExperienceYears',
+    description: 'Total work experience in years',
+    category: 'experience',
+    aiPolicy: {
+      canShareWithAI: true,
+      canUseForAnswerGeneration: false,
+      requiresUserApproval: false,
+    },
+    sensitivity: 'normal',
+  },
+  {
+    key: 'personal.totalExperienceMonths',
+    description: 'Remaining work experience in months (0-11)',
+    category: 'experience',
+    aiPolicy: {
+      canShareWithAI: true,
+      canUseForAnswerGeneration: false,
+      requiresUserApproval: false,
+    },
+    sensitivity: 'normal',
+  },
+  {
+    key: 'personal.preferredLocations',
+    description: 'Preferred work locations',
+    category: 'location',
+    aiPolicy: {
+      canShareWithAI: true,
+      canUseForAnswerGeneration: false,
+      requiresUserApproval: false,
+    },
+    sensitivity: 'personal',
+  },
+  {
+    key: 'personal.gender',
+    description: 'Self-identified gender (requires explicit approval)',
+    category: 'demographics',
+    aiPolicy: {
+      canShareWithAI: false,
+      canUseForAnswerGeneration: false,
+      requiresUserApproval: true,
+    },
+    sensitivity: 'sensitive',
+  },
+  {
+    key: 'personal.dateOfBirth',
+    description: 'Date of birth (requires explicit approval)',
+    category: 'demographics',
     aiPolicy: {
       canShareWithAI: false,
       canUseForAnswerGeneration: false,

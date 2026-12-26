@@ -12,11 +12,11 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@applymate/ai-provider": "0.1.0",
     "@applymate/automation-engine": "0.1.0",
     "@applymate/database": "0.1.0",
     "@applymate/field-registry": "0.1.0",
     "@applymate/logger": "0.1.0",
-    "@applymate/queue": "0.1.0",
     "@applymate/shared-types": "0.1.0",
     "@applymate/storage": "0.1.0",
     "@applymate/validation": "0.1.0",

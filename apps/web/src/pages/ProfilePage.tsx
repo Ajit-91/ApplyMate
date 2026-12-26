@@ -4,6 +4,7 @@ import type {
   EducationEntry,
   ExperienceEntry,
   FieldRegistryResponse,
+  ProfileFieldAiPolicy,
   ProfilePersonal,
   ProjectEntry,
   SkillEntry,
@@ -33,6 +34,13 @@ function makeId(prefix: string): string {
   return `${prefix}-${random}`;
 }
 
+function computeFullName(personal: ProfilePersonal): string {
+  const parts = [personal.firstName, personal.middleName, personal.lastName]
+    .map((p) => (p ?? '').trim())
+    .filter((p) => p.length > 0);
+  return parts.length > 0 ? parts.join(' ').slice(0, 120) : (personal.fullName ?? '');
+}
+
 function cleanPersonal(personal: ProfilePersonal): ProfilePersonal {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(personal)) {
@@ -44,6 +52,10 @@ function cleanPersonal(personal: ProfilePersonal): ProfilePersonal {
     } else if (typeof v === 'boolean') {
       out[k] = v;
     }
+  }
+  const computed = computeFullName(out as ProfilePersonal);
+  if (computed) {
+    out.fullName = computed;
   }
   return out as ProfilePersonal;
 }
@@ -118,6 +130,9 @@ export function ProfilePage() {
         skills: profile.skills.map(cleanEntry),
         projects: profile.projects.map(cleanEntry),
         customAnswers: profile.customAnswers.map(cleanEntry),
+        ...(profile.fieldPolicyOverrides
+          ? { fieldPolicyOverrides: profile.fieldPolicyOverrides }
+          : {}),
       };
       const res = await api.putProfile(payload);
       setProfile(res.profile);
@@ -137,6 +152,34 @@ export function ProfilePage() {
   const updatePersonal = <K extends keyof ProfilePersonal>(key: K, value: ProfilePersonal[K]) => {
     setSavedMessage(null);
     setProfile((prev) => (prev ? { ...prev, personal: { ...prev.personal, [key]: value } } : prev));
+  };
+
+  const updateFieldPolicy = (
+    key: string,
+    currentPolicy: ProfileFieldAiPolicy,
+    patch: Partial<ProfileFieldAiPolicy>,
+  ) => {
+    const nextPolicy: ProfileFieldAiPolicy = { ...currentPolicy, ...patch };
+    setSavedMessage(null);
+    setRegistry((prev) =>
+      prev
+        ? {
+            ...prev,
+            fields: prev.fields.map((f) => (f.key === key ? { ...f, aiPolicy: nextPolicy } : f)),
+          }
+        : prev,
+    );
+    setProfile((prev) =>
+      prev
+        ? {
+            ...prev,
+            fieldPolicyOverrides: {
+              ...(prev.fieldPolicyOverrides ?? {}),
+              [key]: nextPolicy,
+            },
+          }
+        : prev,
+    );
   };
 
   if (loading) {
@@ -219,14 +262,47 @@ export function ProfilePage() {
       {profile && activeTab === 'personal' && (
         <section className="mt-6 grid gap-5 rounded-xl border border-slate-800 bg-slate-900/50 p-6 sm:grid-cols-2">
           <div>
+            <label htmlFor="p-firstName" className="block text-xs font-medium text-slate-300">
+              First name
+            </label>
+            <input
+              id="p-firstName"
+              className={fieldClass}
+              value={profile.personal.firstName ?? ''}
+              onChange={(e) => updatePersonal('firstName', e.target.value)}
+            />
+          </div>
+          <div>
+            <label htmlFor="p-middleName" className="block text-xs font-medium text-slate-300">
+              Middle name (optional)
+            </label>
+            <input
+              id="p-middleName"
+              className={fieldClass}
+              value={profile.personal.middleName ?? ''}
+              onChange={(e) => updatePersonal('middleName', e.target.value)}
+            />
+          </div>
+          <div>
+            <label htmlFor="p-lastName" className="block text-xs font-medium text-slate-300">
+              Last name
+            </label>
+            <input
+              id="p-lastName"
+              className={fieldClass}
+              value={profile.personal.lastName ?? ''}
+              onChange={(e) => updatePersonal('lastName', e.target.value)}
+            />
+          </div>
+          <div>
             <label htmlFor="p-fullName" className="block text-xs font-medium text-slate-300">
-              Full name
+              Full name <span className="text-slate-500">(auto-calculated)</span>
             </label>
             <input
               id="p-fullName"
-              className={fieldClass}
-              value={profile.personal.fullName ?? ''}
-              onChange={(e) => updatePersonal('fullName', e.target.value)}
+              readOnly
+              className={`${fieldClass} opacity-75`}
+              value={computeFullName(profile.personal)}
             />
           </div>
           <div>
@@ -245,12 +321,29 @@ export function ProfilePage() {
             <label htmlFor="p-phone" className="block text-xs font-medium text-slate-300">
               Phone
             </label>
-            <input
-              id="p-phone"
-              className={fieldClass}
-              value={profile.personal.phone ?? ''}
-              onChange={(e) => updatePersonal('phone', e.target.value)}
-            />
+            <div className="mt-1.5 flex gap-2">
+              <div className="w-24 shrink-0">
+                <label htmlFor="p-phoneCountryCode" className="sr-only">
+                  Country code
+                </label>
+                <input
+                  id="p-phoneCountryCode"
+                  aria-label="Country code"
+                  placeholder="+91"
+                  maxLength={8}
+                  className="block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/30"
+                  value={profile.personal.phoneCountryCode ?? ''}
+                  onChange={(e) => updatePersonal('phoneCountryCode', e.target.value)}
+                />
+              </div>
+              <input
+                id="p-phone"
+                placeholder="9876543210"
+                className="block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/30"
+                value={profile.personal.phone ?? ''}
+                onChange={(e) => updatePersonal('phone', e.target.value)}
+              />
+            </div>
           </div>
           <div>
             <label htmlFor="p-location" className="block text-xs font-medium text-slate-300">
@@ -290,6 +383,108 @@ export function ProfilePage() {
             />
           </div>
           <div>
+            <label htmlFor="p-portfolio" className="block text-xs font-medium text-slate-300">
+              Portfolio / Website URL
+            </label>
+            <input
+              id="p-portfolio"
+              type="url"
+              placeholder="https://"
+              className={fieldClass}
+              value={profile.personal.portfolioUrl ?? ''}
+              onChange={(e) => updatePersonal('portfolioUrl', e.target.value)}
+            />
+          </div>
+          <div>
+            <label htmlFor="p-city" className="block text-xs font-medium text-slate-300">
+              Current city
+            </label>
+            <input
+              id="p-city"
+              placeholder="e.g. Gurugram"
+              className={fieldClass}
+              value={profile.personal.city ?? ''}
+              onChange={(e) => updatePersonal('city', e.target.value)}
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="p-preferredLocations"
+              className="block text-xs font-medium text-slate-300"
+            >
+              Preferred locations
+            </label>
+            <input
+              id="p-preferredLocations"
+              placeholder="e.g. Bengaluru, Gurugram, Remote"
+              className={fieldClass}
+              value={profile.personal.preferredLocations ?? ''}
+              onChange={(e) => updatePersonal('preferredLocations', e.target.value)}
+            />
+          </div>
+          <div>
+            <label htmlFor="p-expYears" className="block text-xs font-medium text-slate-300">
+              Total experience (years)
+            </label>
+            <input
+              id="p-expYears"
+              inputMode="decimal"
+              placeholder="e.g. 2"
+              className={fieldClass}
+              value={profile.personal.totalExperienceYears ?? ''}
+              onChange={(e) => updatePersonal('totalExperienceYears', e.target.value)}
+            />
+          </div>
+          <div>
+            <label htmlFor="p-expMonths" className="block text-xs font-medium text-slate-300">
+              Total experience (months, 0–11)
+            </label>
+            <input
+              id="p-expMonths"
+              inputMode="numeric"
+              placeholder="e.g. 6"
+              className={fieldClass}
+              value={profile.personal.totalExperienceMonths ?? ''}
+              onChange={(e) => updatePersonal('totalExperienceMonths', e.target.value)}
+            />
+          </div>
+          <div>
+            <label htmlFor="p-noticePeriod" className="block text-xs font-medium text-slate-300">
+              Available to join / Notice period (days)
+            </label>
+            <input
+              id="p-noticePeriod"
+              placeholder="e.g. 30"
+              className={fieldClass}
+              value={profile.personal.noticePeriod ?? ''}
+              onChange={(e) => updatePersonal('noticePeriod', e.target.value)}
+            />
+          </div>
+          <div>
+            <label htmlFor="p-gender" className="block text-xs font-medium text-slate-300">
+              Gender <span className="text-amber-300">(sensitive)</span>
+            </label>
+            <input
+              id="p-gender"
+              placeholder="Optional"
+              className={fieldClass}
+              value={profile.personal.gender ?? ''}
+              onChange={(e) => updatePersonal('gender', e.target.value)}
+            />
+          </div>
+          <div>
+            <label htmlFor="p-dob" className="block text-xs font-medium text-slate-300">
+              Date of birth (YYYY-MM-DD) <span className="text-amber-300">(sensitive)</span>
+            </label>
+            <input
+              id="p-dob"
+              placeholder="YYYY-MM-DD"
+              className={fieldClass}
+              value={profile.personal.dateOfBirth ?? ''}
+              onChange={(e) => updatePersonal('dateOfBirth', e.target.value)}
+            />
+          </div>
+          <div>
             <label htmlFor="p-workAuth" className="block text-xs font-medium text-slate-300">
               Work authorization <span className="text-amber-300">(sensitive)</span>
             </label>
@@ -301,14 +496,37 @@ export function ProfilePage() {
             />
           </div>
           <div>
+            <label htmlFor="p-currentSalary" className="block text-xs font-medium text-slate-300">
+              Current salary <span className="text-amber-300">(sensitive)</span>
+            </label>
+            <input
+              id="p-currentSalary"
+              className={fieldClass}
+              value={profile.personal.currentSalary ?? ''}
+              onChange={(e) => updatePersonal('currentSalary', e.target.value)}
+            />
+          </div>
+          <div>
             <label htmlFor="p-salary" className="block text-xs font-medium text-slate-300">
-              Salary expectation <span className="text-amber-300">(sensitive)</span>
+              Expected salary <span className="text-amber-300">(sensitive)</span>
             </label>
             <input
               id="p-salary"
               className={fieldClass}
               value={profile.personal.salaryExpectation ?? ''}
               onChange={(e) => updatePersonal('salaryExpectation', e.target.value)}
+            />
+          </div>
+          <div>
+            <label htmlFor="p-salaryCurrency" className="block text-xs font-medium text-slate-300">
+              Salary currency <span className="text-amber-300">(sensitive)</span>
+            </label>
+            <input
+              id="p-salaryCurrency"
+              placeholder="e.g. INR, USD"
+              className={fieldClass}
+              value={profile.personal.salaryCurrency ?? ''}
+              onChange={(e) => updatePersonal('salaryCurrency', e.target.value)}
             />
           </div>
           <div className="sm:col-span-2">
@@ -365,11 +583,51 @@ export function ProfilePage() {
                 onChange={(fieldOfStudy) => update({ ...item, fieldOfStudy })}
               />
               <TextInput
+                id={`${item.id}-gpa`}
+                label="GPA / Grade (optional)"
+                value={item.gpa ?? ''}
+                onChange={(gpa) => update({ ...item, gpa })}
+              />
+              <TextInput
                 id={`${item.id}-dates`}
                 label="Start date (YYYY-MM)"
                 value={item.startDate ?? ''}
                 onChange={(startDate) => update({ ...item, startDate })}
               />
+              <div className="space-y-2">
+                <TextInput
+                  id={`${item.id}-end`}
+                  label="End date (YYYY-MM or Present)"
+                  placeholder={item.currentlyStudying ? 'Present' : 'e.g. 2026-05 or Present'}
+                  disabled={Boolean(item.currentlyStudying)}
+                  value={item.currentlyStudying ? 'Present' : (item.endDate ?? '')}
+                  onChange={(endDate) => {
+                    const isPresent = /^(present|current)$/i.test(endDate.trim());
+                    update({
+                      ...item,
+                      endDate,
+                      ...(isPresent ? { currentlyStudying: false } : {}),
+                    });
+                  }}
+                />
+                <label className="flex items-center gap-2 text-xs text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(item.currentlyStudying)}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      const next = { ...item, currentlyStudying: checked };
+                      if (checked) {
+                        next.endDate = 'Present';
+                      } else if (/^(present|current)$/i.test((item.endDate ?? '').trim())) {
+                        delete next.endDate;
+                      }
+                      update(next);
+                    }}
+                  />
+                  <span>Currently studying here</span>
+                </label>
+              </div>
             </div>
           )}
           onUpdate={(updated) => {
@@ -422,12 +680,57 @@ export function ProfilePage() {
                 value={item.startDate ?? ''}
                 onChange={(startDate) => update({ ...item, startDate })}
               />
-              <TextInput
-                id={`${item.id}-end`}
-                label="End date (YYYY-MM)"
-                value={item.endDate ?? ''}
-                onChange={(endDate) => update({ ...item, endDate })}
-              />
+              <div className="space-y-2">
+                <TextInput
+                  id={`${item.id}-end`}
+                  label="End date (YYYY-MM or Present)"
+                  placeholder={item.currentlyWorking ? 'Present' : 'e.g. 2026-05 or Present'}
+                  disabled={Boolean(item.currentlyWorking)}
+                  value={item.currentlyWorking ? 'Present' : (item.endDate ?? '')}
+                  onChange={(endDate) => {
+                    const isPresent = /^(present|current)$/i.test(endDate.trim());
+                    update({
+                      ...item,
+                      endDate,
+                      ...(isPresent ? { currentlyWorking: false } : {}),
+                    });
+                  }}
+                />
+                <label className="flex items-center gap-2 text-xs text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(item.currentlyWorking)}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      const next = { ...item, currentlyWorking: checked };
+                      if (checked) {
+                        next.endDate = 'Present';
+                      } else if (/^(present|current)$/i.test((item.endDate ?? '').trim())) {
+                        delete next.endDate;
+                      }
+                      update(next);
+                    }}
+                  />
+                  <span>Currently working here</span>
+                </label>
+              </div>
+              <div className="sm:col-span-2">
+                <label
+                  htmlFor={`${item.id}-summary`}
+                  className="block text-xs font-medium text-slate-300"
+                >
+                  Summary
+                </label>
+                <textarea
+                  id={`${item.id}-summary`}
+                  rows={3}
+                  maxLength={4000}
+                  placeholder="Key responsibilities, achievements, and impact…"
+                  className={fieldClass}
+                  value={item.description ?? ''}
+                  onChange={(e) => update({ ...item, description: e.target.value })}
+                />
+              </div>
             </div>
           )}
           onUpdate={(updated) => {
@@ -518,6 +821,37 @@ export function ProfilePage() {
                 value={item.url ?? ''}
                 onChange={(url) => update({ ...item, url })}
               />
+              <TextInput
+                id={`${item.id}-start`}
+                label="Start date (YYYY-MM)"
+                placeholder="e.g. 2024-01"
+                value={item.startDate ?? ''}
+                onChange={(startDate) => update({ ...item, startDate })}
+              />
+              <TextInput
+                id={`${item.id}-end`}
+                label="End date (YYYY-MM or Present)"
+                placeholder="e.g. 2025-03 or Present"
+                value={item.endDate ?? ''}
+                onChange={(endDate) => update({ ...item, endDate })}
+              />
+              <div className="sm:col-span-2">
+                <label
+                  htmlFor={`${item.id}-summary`}
+                  className="block text-xs font-medium text-slate-300"
+                >
+                  Summary
+                </label>
+                <textarea
+                  id={`${item.id}-summary`}
+                  rows={3}
+                  maxLength={3000}
+                  placeholder="What it does, your role, tech stack, and key outcomes…"
+                  className={fieldClass}
+                  value={item.description ?? ''}
+                  onChange={(e) => update({ ...item, description: e.target.value })}
+                />
+              </div>
             </div>
           )}
           onUpdate={(updated) => {
@@ -605,22 +939,47 @@ export function ProfilePage() {
 
       {activeTab === 'registry' && registry && (
         <section className="mt-6 overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/50">
-          <div className="border-b border-slate-800 px-5 py-4">
-            <h2 className="text-base font-medium text-white">
-              Field Registry Policies (v{registry.version})
-            </h2>
-            <p className="mt-1 text-xs text-slate-400">
-              AI sharing refers to key/description metadata only—never your actual profile values.
-            </p>
+          <div className="flex flex-col gap-3 border-b border-slate-800 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-base font-medium text-white">
+                Field Registry Policies (v{registry.version})
+              </h2>
+              <p className="mt-1 text-xs text-slate-400">
+                Changes apply to your account only. Actual profile values (your name, email, phone,
+                salary, etc.) are never sent to AI.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handleSave()}
+              className="shrink-0 rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+            >
+              {saving ? 'Saving…' : 'Save policies'}
+            </button>
           </div>
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-800 bg-slate-950/60 text-xs uppercase tracking-wider text-slate-400">
               <tr>
-                <th className="px-4 py-3">Key</th>
-                <th className="px-4 py-3">Sensitivity</th>
-                <th className="px-4 py-3">Share key with AI</th>
-                <th className="px-4 py-3">Value generation</th>
-                <th className="px-4 py-3">Requires approval</th>
+                <th className="px-4 py-3 align-top">Key</th>
+                <th className="px-4 py-3 align-top">Sensitivity</th>
+                <PolicyHeader
+                  title="Share key with AI"
+                  subtitle="Metadata only, never values"
+                  tooltip="Controls whether this field's key name and description (e.g. personal.email) are sent to AI to match unknown form labels. Turning it No immediately excludes that key from AI prompts for your account. Your actual stored value is never sent."
+                />
+                <PolicyHeader
+                  title="Value generation"
+                  subtitle="Opt-in for recruiter outreach"
+                  tooltip="Strict opt-in for AI text generation, including Recruiter Outreach (LinkedIn notes, DMs, and emails) on saved jobs. Defaults to No — only fields set to Yes are sent to AI when generating outreach. The Chrome extension still only fills exact saved values."
+                  alignRight
+                />
+                <PolicyHeader
+                  title="Requires approval"
+                  subtitle="Extension default checkbox"
+                  tooltip="Active in the Chrome extension. Required leaves the field unchecked before filling so you must explicitly tick it (best for salary, gender, DOB, work authorization). No pre-checks it for quick autofill."
+                  alignRight
+                />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/70">
@@ -643,14 +1002,50 @@ export function ProfilePage() {
                       {field.sensitivity}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-200">
-                    {field.aiPolicy.canShareWithAI ? 'Yes (metadata)' : 'No'}
+                  <td className="px-4 py-3">
+                    <select
+                      aria-label={`Share key with AI for ${field.key}`}
+                      className="rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-emerald-400 focus:outline-none"
+                      value={field.aiPolicy.canShareWithAI ? 'true' : 'false'}
+                      onChange={(e) =>
+                        updateFieldPolicy(field.key, field.aiPolicy, {
+                          canShareWithAI: e.target.value === 'true',
+                        })
+                      }
+                    >
+                      <option value="true">Yes (metadata)</option>
+                      <option value="false">No</option>
+                    </select>
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-200">
-                    {field.aiPolicy.canUseForAnswerGeneration ? 'Yes' : 'No'}
+                  <td className="px-4 py-3">
+                    <select
+                      aria-label={`Value generation for ${field.key}`}
+                      className="rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-emerald-400 focus:outline-none"
+                      value={field.aiPolicy.canUseForAnswerGeneration ? 'true' : 'false'}
+                      onChange={(e) =>
+                        updateFieldPolicy(field.key, field.aiPolicy, {
+                          canUseForAnswerGeneration: e.target.value === 'true',
+                        })
+                      }
+                    >
+                      <option value="false">No</option>
+                      <option value="true">Yes</option>
+                    </select>
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-200">
-                    {field.aiPolicy.requiresUserApproval ? 'Required' : 'No'}
+                  <td className="px-4 py-3">
+                    <select
+                      aria-label={`Requires approval for ${field.key}`}
+                      className="rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-emerald-400 focus:outline-none"
+                      value={field.aiPolicy.requiresUserApproval ? 'true' : 'false'}
+                      onChange={(e) =>
+                        updateFieldPolicy(field.key, field.aiPolicy, {
+                          requiresUserApproval: e.target.value === 'true',
+                        })
+                      }
+                    >
+                      <option value="true">Required</option>
+                      <option value="false">No</option>
+                    </select>
                   </td>
                 </tr>
               ))}
@@ -662,16 +1057,60 @@ export function ProfilePage() {
   );
 }
 
+function PolicyHeader({
+  title,
+  subtitle,
+  tooltip,
+  alignRight = false,
+}: {
+  title: string;
+  subtitle: string;
+  tooltip: string;
+  alignRight?: boolean;
+}) {
+  return (
+    <th className="px-4 py-3 align-top">
+      <div className="flex items-center gap-1.5">
+        <span>{title}</span>
+        <span className="group relative inline-flex">
+          <button
+            type="button"
+            aria-label={`About ${title}`}
+            className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-600 text-[10px] font-semibold normal-case text-slate-400 transition hover:border-emerald-400 hover:text-emerald-300 focus:border-emerald-400 focus:text-emerald-300 focus:outline-none"
+          >
+            i
+          </button>
+          <span
+            role="tooltip"
+            className={`pointer-events-none invisible absolute top-full z-30 mt-2 w-56 rounded-lg border border-slate-700 bg-slate-900 p-3 text-left text-[11px] font-normal normal-case leading-relaxed tracking-normal text-slate-200 opacity-0 shadow-xl transition group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 ${
+              alignRight ? 'right-0' : 'left-0'
+            }`}
+          >
+            {tooltip}
+          </span>
+        </span>
+      </div>
+      <div className="mt-0.5 text-[10px] font-normal normal-case tracking-normal text-slate-500">
+        {subtitle}
+      </div>
+    </th>
+  );
+}
+
 function TextInput({
   id,
   label,
   value,
   onChange,
+  placeholder,
+  disabled,
 }: {
   id: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
+  placeholder?: string;
+  disabled?: boolean;
 }) {
   return (
     <div>
@@ -680,8 +1119,10 @@ function TextInput({
       </label>
       <input
         id={id}
-        className={fieldClass}
+        className={`${fieldClass}${disabled ? ' opacity-60' : ''}`}
         value={value}
+        placeholder={placeholder}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
       />
     </div>

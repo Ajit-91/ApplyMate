@@ -1,14 +1,19 @@
 import type {
+  AnalyzeJobResponse,
   ApiErrorCode,
   ApiErrorDetail,
   ApiErrorEnvelope,
-  AuditEventRecord,
   AuthSessionResponse,
   FieldRegistryResponse,
+  OutreachTarget,
   ResumeDownloadResponse,
   ResumePublic,
   ResumeUploadIntentResponse,
-  TaskReviewResponse,
+  SaveJobFromAnalysisResponse,
+  SavedJobStatus,
+  SavedJobSummary,
+  TelegramAccountStatusResponse,
+  TelegramLinkCodeResponse,
   UserProfile,
   UserPublic,
 } from '@applymate/shared-types';
@@ -82,12 +87,13 @@ async function parseError(res: Response): Promise<ApiClientError> {
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
+  headers?: Record<string, string>;
   allowRefresh?: boolean;
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, allowRefresh = true } = options;
-  const headers: Record<string, string> = {};
+  const { method = 'GET', body, headers: extraHeaders, allowRefresh = true } = options;
+  const headers: Record<string, string> = { ...(extraHeaders ?? {}) };
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
@@ -102,7 +108,12 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   if (res.status === 401 && allowRefresh) {
     const refreshed = await tryRefreshSession();
     if (refreshed) {
-      return request<T>(path, { method, body, allowRefresh: false });
+      return request<T>(path, {
+        method,
+        body,
+        ...(extraHeaders ? { headers: extraHeaders } : {}),
+        allowRefresh: false,
+      });
     }
   }
 
@@ -156,6 +167,7 @@ export const api = {
     skills: UserProfile['skills'];
     projects: UserProfile['projects'];
     customAnswers: UserProfile['customAnswers'];
+    fieldPolicyOverrides?: UserProfile['fieldPolicyOverrides'];
   }): Promise<{ profile: UserProfile }> {
     return request<{ profile: UserProfile }>('/api/v1/profile', {
       method: 'PUT',
@@ -171,6 +183,7 @@ export const api = {
       skills: UserProfile['skills'];
       projects: UserProfile['projects'];
       customAnswers: UserProfile['customAnswers'];
+      fieldPolicyOverrides: UserProfile['fieldPolicyOverrides'];
     }>,
   ): Promise<{ profile: UserProfile }> {
     return request<{ profile: UserProfile }>('/api/v1/profile', {
@@ -229,25 +242,75 @@ export const api = {
     );
   },
 
-  async getTaskReview(taskId: string): Promise<TaskReviewResponse> {
-    return request<TaskReviewResponse>(
-      `/api/v1/automation/tasks/${encodeURIComponent(taskId)}/review`,
-    );
+  async analyzeJob(applicationUrl: string): Promise<AnalyzeJobResponse> {
+    return request<AnalyzeJobResponse>('/api/v1/jobs/analyze', {
+      method: 'POST',
+      body: { applicationUrl },
+    });
   },
 
-  async approveTaskSubmission(taskId: string, reviewVersion: number): Promise<TaskReviewResponse> {
-    return request<TaskReviewResponse>(
-      `/api/v1/automation/tasks/${encodeURIComponent(taskId)}/approve-submission`,
+  async saveAnalyzedJob(
+    analysisId: string,
+    resumeId?: string,
+  ): Promise<SaveJobFromAnalysisResponse> {
+    return request<SaveJobFromAnalysisResponse>('/api/v1/jobs/from-analysis', {
+      method: 'POST',
+      body: { analysisId, ...(resumeId ? { resumeId } : {}) },
+    });
+  },
+
+  async listSavedJobs(status?: SavedJobStatus): Promise<{ jobs: SavedJobSummary[] }> {
+    const query = status ? `?status=${encodeURIComponent(status)}` : '';
+    return request<{ jobs: SavedJobSummary[] }>(`/api/v1/jobs${query}`);
+  },
+
+  async getSavedJob(jobId: string): Promise<{ job: SavedJobSummary }> {
+    return request<{ job: SavedJobSummary }>(`/api/v1/jobs/${encodeURIComponent(jobId)}`);
+  },
+
+  async updateSavedJob(
+    jobId: string,
+    input: {
+      status?: SavedJobStatus;
+      notes?: string | null;
+      jobDescription?: string | null;
+      selectedResumeId?: string | null;
+    },
+  ): Promise<{ job: SavedJobSummary }> {
+    return request<{ job: SavedJobSummary }>(`/api/v1/jobs/${encodeURIComponent(jobId)}`, {
+      method: 'PATCH',
+      body: input,
+    });
+  },
+
+  async generateOutreach(
+    jobId: string,
+    input: { target: OutreachTarget; jobDescription?: string },
+  ): Promise<{ job: SavedJobSummary }> {
+    return request<{ job: SavedJobSummary }>(
+      `/api/v1/jobs/${encodeURIComponent(jobId)}/outreach/generate`,
       {
         method: 'POST',
-        body: { reviewVersion, confirmExplicitApproval: true },
+        body: input,
       },
     );
   },
 
-  async listTaskAuditEvents(taskId: string): Promise<{ events: AuditEventRecord[] }> {
-    return request<{ events: AuditEventRecord[] }>(
-      `/api/v1/automation/tasks/${encodeURIComponent(taskId)}/audit`,
-    );
+  async deleteSavedJob(jobId: string): Promise<{ deleted: true; jobId: string }> {
+    return request<{ deleted: true; jobId: string }>(`/api/v1/jobs/${encodeURIComponent(jobId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async getTelegramStatus(): Promise<TelegramAccountStatusResponse> {
+    return request<TelegramAccountStatusResponse>('/api/v1/telegram/status');
+  },
+
+  async createTelegramLinkCode(): Promise<TelegramLinkCodeResponse> {
+    return request<TelegramLinkCodeResponse>('/api/v1/telegram/link-code', { method: 'POST' });
+  },
+
+  async unlinkTelegram(): Promise<{ unlinked: boolean }> {
+    return request<{ unlinked: boolean }>('/api/v1/telegram/link', { method: 'DELETE' });
   },
 };

@@ -1,13 +1,13 @@
 import { Router, type Request, type Response } from 'express';
 import {
-  taskIdSchema,
+  telegramAnalyzeJobSchema,
   telegramCompleteLinkSchema,
-  telegramTaskActionSchema,
+  telegramSaveAnalyzedJobSchema,
 } from '@applymate/validation';
 import type { AuthenticatedRequest } from '../auth/auth.middleware.js';
-import type { TaskService } from '../automation/task.service.js';
-import { createServiceTokenMiddleware } from '../automation/worker.router.js';
+import type { JobAnalysisService } from '../automation/job-analysis.service.js';
 import { formatZodError, getRequestId, sendError } from '../http/errors.js';
+import { createServiceTokenMiddleware } from '../middleware/service-token.js';
 import type { TelegramLinkService } from './telegram.service.js';
 
 export function createTelegramUserRouter(options: {
@@ -52,7 +52,7 @@ export function createTelegramUserRouter(options: {
 
 export function createTelegramInternalRouter(options: {
   telegramService: TelegramLinkService;
-  taskService: TaskService;
+  jobAnalysisService?: JobAnalysisService;
   telegramServiceToken: string;
 }): Router {
   const router = Router();
@@ -77,42 +77,49 @@ export function createTelegramInternalRouter(options: {
     res.status(200).json({ linked: true });
   });
 
-  router.get('/tasks/:taskId', async (req: Request, res: Response) => {
-    const idParsed = taskIdSchema.safeParse(req.params.taskId);
-    const tgId = typeof req.query.telegramUserId === 'string' ? req.query.telegramUserId : '';
-    if (!idParsed.success || !/^\d+$/.test(tgId)) {
-      sendError(
-        res,
-        400,
-        'VALIDATION_ERROR',
-        'Invalid task or Telegram user ID.',
-        getRequestId(req),
-      );
-      return;
-    }
-    const userId = await options.telegramService.resolveUserIdByTelegramId(tgId);
-    const task = await options.taskService.getTask(userId, idParsed.data);
-    res.status(200).json({ task });
-  });
+  if (options.jobAnalysisService) {
+    const jobAnalysisService = options.jobAnalysisService;
 
-  for (const action of ['pause', 'resume', 'cancel'] as const) {
-    router.post(`/tasks/:taskId/${action}`, async (req: Request, res: Response) => {
-      const idParsed = taskIdSchema.safeParse(req.params.taskId);
-      const parsed = telegramTaskActionSchema.safeParse(req.body);
-      if (!idParsed.success || !parsed.success) {
-        sendError(res, 400, 'VALIDATION_ERROR', 'Invalid request payload.', getRequestId(req));
+    router.post('/analyze-job', async (req: Request, res: Response) => {
+      const parsed = telegramAnalyzeJobSchema.safeParse(req.body);
+      if (!parsed.success) {
+        sendError(
+          res,
+          400,
+          'VALIDATION_ERROR',
+          'Please send a valid HTTPS job URL.',
+          getRequestId(req),
+          formatZodError(parsed.error),
+        );
         return;
       }
       const userId = await options.telegramService.resolveUserIdByTelegramId(
         parsed.data.telegramUserId,
       );
-      const task =
-        action === 'pause'
-          ? await options.taskService.pauseTask(userId, idParsed.data)
-          : action === 'resume'
-            ? await options.taskService.resumeTask(userId, idParsed.data)
-            : await options.taskService.cancelTask(userId, idParsed.data);
-      res.status(200).json({ task });
+      const result = await jobAnalysisService.analyzeJob(userId, parsed.data.applicationUrl);
+      res.status(200).json(result);
+    });
+
+    router.post('/save-analyzed-job', async (req: Request, res: Response) => {
+      const parsed = telegramSaveAnalyzedJobSchema.safeParse(req.body);
+      if (!parsed.success) {
+        sendError(
+          res,
+          400,
+          'VALIDATION_ERROR',
+          'Invalid job analysis save payload.',
+          getRequestId(req),
+          formatZodError(parsed.error),
+        );
+        return;
+      }
+      const userId = await options.telegramService.resolveUserIdByTelegramId(
+        parsed.data.telegramUserId,
+      );
+      const result = await jobAnalysisService.saveAnalyzedJob(userId, parsed.data.analysisId, {
+        source: 'telegram',
+      });
+      res.status(result.alreadySaved ? 200 : 201).json(result);
     });
   }
 

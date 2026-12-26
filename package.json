@@ -9,15 +9,16 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "npm run build:packages && start \"ApplyMate API\" cmd /k \"npm run dev --workspace=@applymate/api\" && start \"ApplyMate Web\" cmd /k \"npm run dev --workspace=@applymate/web\"",
+    "dev": "npm run build:packages && start \"ApplyMate API\" cmd /k \"npm run dev --workspace=@applymate/api\" && start \"ApplyMate Web\" cmd /k \"npm run dev --workspace=@applymate/web\" && start \"ApplyMate Telegram Bot\" cmd /k \"npm run build --workspace=@applymate/telegram-bot && npm run start --workspace=@applymate/telegram-bot\"",
     "dev:api": "npm run build:packages && npm run dev --workspace=@applymate/api",
     "dev:web": "npm run dev --workspace=@applymate/web",
+    "dev:telegram": "npm run build:packages && npm run build --workspace=@applymate/telegram-bot && npm run start --workspace=@applymate/telegram-bot",
     "start": "concurrently -k -n api,web \"npm run start:api\" \"npm run start:web\"",
     "start:prod": "npm run build && npm run start",
     "start:api": "npm run start --workspace=@applymate/api",
     "start:web": "npm run preview --workspace=@applymate/web",
-    "build:packages": "npm run build --workspace=@applymate/shared-types && npm run build --workspace=@applymate/validation && npm run build --workspace=@applymate/logger && npm run build --workspace=@applymate/field-registry && npm run build --workspace=@applymate/database && npm run build --workspace=@applymate/storage && npm run build --workspace=@applymate/ai-provider && npm run build --workspace=@applymate/automation-engine && npm run build --workspace=@applymate/queue",
-    "build:apps": "npm run build --workspace=@applymate/api && npm run build --workspace=@applymate/browser-worker && npm run build --workspace=@applymate/telegram-bot && npm run build --workspace=@applymate/web",
+    "build:packages": "npm run build --workspace=@applymate/shared-types && npm run build --workspace=@applymate/validation && npm run build --workspace=@applymate/logger && npm run build --workspace=@applymate/field-registry && npm run build --workspace=@applymate/database && npm run build --workspace=@applymate/storage && npm run build --workspace=@applymate/ai-provider && npm run build --workspace=@applymate/automation-engine",
+    "build:apps": "npm run build --workspace=@applymate/api && npm run build --workspace=@applymate/telegram-bot && npm run build --workspace=@applymate/web && npm run build --workspace=@applymate/extension",
     "build": "npm run build:packages && npm run build:apps",
     "typecheck": "npm run build:packages && npm run typecheck --workspaces --if-present",
     "lint": "eslint .",
@@ -25,7 +26,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:smoke": "vitest run",
-    "test:node": "npm run build:packages && npm run build --workspace=@applymate/api && npm run build --workspace=@applymate/browser-worker && node --test tests/node/*.test.mjs",
+    "test:node": "npm run build:packages && npm run build --workspace=@applymate/api && npm run build --workspace=@applymate/telegram-bot && node --test tests/node/*.test.mjs",
     "test": "npm run build:packages && npm run test --workspaces --if-present && npm run test:smoke"
   },
   "devDependencies": {

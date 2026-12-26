@@ -20,6 +20,7 @@ export class SubmissionNotApprovedError extends Error {
 }
 
 export const ALLOWED_TASK_TRANSITIONS: Readonly<Record<TaskStatus, readonly TaskStatus[]>> = {
+  SAVED: ['QUEUED', 'SUBMITTED', 'CANCELLED', 'EXPIRED'],
   QUEUED: ['STARTING', 'CANCELLED', 'EXPIRED'],
   STARTING: ['INSPECTING', 'PAUSED_FOR_USER', 'FAILED', 'CANCELLED'],
   INSPECTING: [

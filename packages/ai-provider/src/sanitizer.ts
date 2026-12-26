@@ -1,7 +1,8 @@
-import { getShareableFieldDefinitions } from '@applymate/field-registry';
+import { FIELD_REGISTRY, getShareableFieldDefinitions } from '@applymate/field-registry';
 import type {
   DetectedField,
   FormSnapshot,
+  ProfileFieldAiPolicy,
   SanitizedFieldForAI,
   SanitizedMappingInput,
   SanitizedRegistryKeyForAI,
@@ -63,12 +64,13 @@ export function isSensitiveFieldForPolicy(field: {
 
 /**
  * Selects only registry keys permitted for AI metadata sharing (canShareWithAI === true).
- * Never includes actual user profile values.
+ * Honors per-user overrides strictly: setting canShareWithAI=false immediately excludes that
+ * key from AI prompts. Never includes actual user profile values.
  */
 export function selectRegistrySubset(
   fields: readonly Pick<DetectedField, 'type' | 'label' | 'description' | 'groupLabel'>[],
+  fieldPolicyOverrides?: Readonly<Record<string, ProfileFieldAiPolicy>>,
 ): SanitizedRegistryKeyForAI[] {
-  const shareable = getShareableFieldDefinitions();
   if (fields.length === 0) {
     return [];
   }
@@ -79,9 +81,17 @@ export function selectRegistrySubset(
     return [];
   }
 
+  const candidates = fieldPolicyOverrides
+    ? FIELD_REGISTRY.filter((def) => {
+        const override = fieldPolicyOverrides[def.key];
+        const canShare = override ? override.canShareWithAI : def.aiPolicy.canShareWithAI;
+        return canShare;
+      })
+    : getShareableFieldDefinitions();
+
   // Return concise metadata-only definitions (key, description, category).
   // No profile values are ever attached.
-  return shareable.map((def) => ({
+  return candidates.map((def) => ({
     key: def.key,
     description: def.description,
     category: def.category,

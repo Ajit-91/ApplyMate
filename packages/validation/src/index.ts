@@ -7,7 +7,9 @@ import {
   HEALTH_STATUSES,
   MAPPING_KINDS,
   MAX_RESUME_SIZE_BYTES,
+  OUTREACH_TARGETS,
   READINESS_CHECK_STATUSES,
+  SAVED_JOB_STATUSES,
   SERVICE_NAMES,
 } from '@applymate/shared-types';
 import { z } from 'zod';
@@ -89,8 +91,14 @@ export const apiEnvSchema = z.object({
   AUTH_RATE_LIMIT_MAX: intFromEnv(20, 1, 1000),
   GEMINI_API_KEY: optionalNonEmptyString,
   GEMINI_MODEL: optionalNonEmptyString,
+  GEMINI_FALLBACK_MODELS: optionalNonEmptyString,
   GEMINI_TIMEOUT_MS: intFromEnv(15000, 1000, 60000),
   GEMINI_MAX_RETRIES: intFromEnv(2, 0, 5),
+  TAVILY_API_KEY: optionalNonEmptyString,
+  GROQ_API_KEY: optionalNonEmptyString,
+  GROQ_MODEL: optionalNonEmptyString,
+  OPENROUTER_API_KEY: optionalNonEmptyString,
+  OPENROUTER_MODEL: optionalNonEmptyString,
   AI_MAPPING_CONFIDENCE_THRESHOLD: z.preprocess((value) => {
     if (
       value === undefined ||
@@ -124,7 +132,31 @@ export const workerEnvSchema = z.object({
   NODE_ENV: nodeEnvSchema.default('development'),
   LOG_LEVEL: logLevelSchema.default('info'),
   API_BASE_URL: z.url().default('http://localhost:3000'),
+  REDIS_URL: optionalNonEmptyString,
   WORKER_SERVICE_TOKEN: optionalNonEmptyString,
+  GEMINI_API_KEY: optionalNonEmptyString,
+  GEMINI_MODEL: optionalNonEmptyString,
+  GEMINI_FALLBACK_MODELS: optionalNonEmptyString,
+  GEMINI_TIMEOUT_MS: intFromEnv(15000, 1000, 60000),
+  GEMINI_MAX_RETRIES: intFromEnv(2, 0, 5),
+  TAVILY_API_KEY: optionalNonEmptyString,
+  GROQ_API_KEY: optionalNonEmptyString,
+  GROQ_MODEL: optionalNonEmptyString,
+  OPENROUTER_API_KEY: optionalNonEmptyString,
+  OPENROUTER_MODEL: optionalNonEmptyString,
+  AI_MAPPING_CONFIDENCE_THRESHOLD: z.preprocess((value) => {
+    if (
+      value === undefined ||
+      value === null ||
+      (typeof value === 'string' && value.trim() === '')
+    ) {
+      return 0.75;
+    }
+    if (typeof value === 'string') {
+      return Number(value);
+    }
+    return value;
+  }, z.number().min(0).max(1)),
   TELEGRAM_BOT_TOKEN: optionalNonEmptyString,
   TELEGRAM_SERVICE_TOKEN: optionalNonEmptyString,
   TELEGRAM_LINK_TTL_SECONDS: intFromEnv(600, 60, 1800),
@@ -291,12 +323,26 @@ const isoDateStringSchema = z
   .trim()
   .regex(/^\d{4}(-\d{2}(-\d{2})?)?$/, 'Date must use YYYY, YYYY-MM, or YYYY-MM-DD format.');
 
+const endDateOrPresentSchema = z
+  .string()
+  .trim()
+  .regex(
+    /^(\d{4}(-\d{2}(-\d{2})?)?|present|current)$/i,
+    'Date must use YYYY, YYYY-MM, YYYY-MM-DD, or Present.',
+  );
+
 export const profilePersonalSchema = z
   .object({
     fullName: shortTextSchema(120).optional(),
     firstName: shortTextSchema(80).optional(),
+    middleName: shortTextSchema(80).optional(),
     lastName: shortTextSchema(80).optional(),
     email: emailSchema.optional(),
+    phoneCountryCode: z
+      .string()
+      .trim()
+      .regex(/^\+\d{1,4}$/, 'Country code must start with + followed by 1 to 4 digits (e.g. +91).')
+      .optional(),
     phone: shortTextSchema(40).optional(),
     location: shortTextSchema(160).optional(),
     city: shortTextSchema(100).optional(),
@@ -312,6 +358,21 @@ export const profilePersonalSchema = z
     requiresSponsorship: z.boolean().optional(),
     willingToRelocate: z.boolean().optional(),
     salaryExpectation: shortTextSchema(120).optional(),
+    currentSalary: shortTextSchema(120).optional(),
+    salaryCurrency: shortTextSchema(16).optional(),
+    totalExperienceYears: z
+      .string()
+      .trim()
+      .regex(/^\d{1,2}(\.\d{1,2})?$/, 'Enter experience years as a number (e.g. 2 or 2.5).')
+      .optional(),
+    totalExperienceMonths: z
+      .string()
+      .trim()
+      .regex(/^(0|[1-9]|1[01])$/, 'Enter experience months from 0 to 11.')
+      .optional(),
+    preferredLocations: shortTextSchema(240).optional(),
+    gender: shortTextSchema(60).optional(),
+    dateOfBirth: isoDateStringSchema.optional(),
     earliestStartDate: isoDateStringSchema.optional(),
     noticePeriod: shortTextSchema(80).optional(),
     pronouns: shortTextSchema(40).optional(),
@@ -326,7 +387,7 @@ export const educationEntrySchema = z
     fieldOfStudy: shortTextSchema(160).optional(),
     location: shortTextSchema(160).optional(),
     startDate: isoDateStringSchema.optional(),
-    endDate: isoDateStringSchema.optional(),
+    endDate: endDateOrPresentSchema.optional(),
     currentlyStudying: z.boolean().optional(),
     gpa: shortTextSchema(20).optional(),
     description: shortTextSchema(2000).optional(),
@@ -341,7 +402,7 @@ export const experienceEntrySchema = z
     employmentType: shortTextSchema(60).optional(),
     location: shortTextSchema(160).optional(),
     startDate: isoDateStringSchema.optional(),
-    endDate: isoDateStringSchema.optional(),
+    endDate: endDateOrPresentSchema.optional(),
     currentlyWorking: z.boolean().optional(),
     description: shortTextSchema(4000).optional(),
     highlights: z.array(shortTextSchema(500)).max(20).optional(),
@@ -366,7 +427,7 @@ export const projectEntrySchema = z
     url: safeHttpUrlSchema.optional(),
     repositoryUrl: safeHttpUrlSchema.optional(),
     startDate: isoDateStringSchema.optional(),
-    endDate: isoDateStringSchema.optional(),
+    endDate: endDateOrPresentSchema.optional(),
     description: shortTextSchema(3000).optional(),
     technologies: z.array(shortTextSchema(60)).max(30).optional(),
   })
@@ -389,6 +450,20 @@ export const customAnswerEntrySchema = z
   })
   .strict();
 
+export const profileFieldAiPolicySchema = z
+  .object({
+    canShareWithAI: z.boolean(),
+    canUseForAnswerGeneration: z.boolean(),
+    requiresUserApproval: z.boolean(),
+  })
+  .strict();
+
+export const fieldPolicyOverridesSchema = z
+  .record(z.string().trim().min(1).max(120), profileFieldAiPolicySchema)
+  .refine((obj) => Object.keys(obj).length <= 100, {
+    message: 'Too many field policy overrides.',
+  });
+
 export const putProfileRequestSchema = z
   .object({
     personal: profilePersonalSchema,
@@ -397,6 +472,7 @@ export const putProfileRequestSchema = z
     skills: z.array(skillEntrySchema).max(150),
     projects: z.array(projectEntrySchema).max(50),
     customAnswers: z.array(customAnswerEntrySchema).max(100),
+    fieldPolicyOverrides: fieldPolicyOverridesSchema.optional(),
   })
   .strict();
 
@@ -410,6 +486,7 @@ export const patchProfileRequestSchema = z
     skills: z.array(skillEntrySchema).max(150).optional(),
     projects: z.array(projectEntrySchema).max(50).optional(),
     customAnswers: z.array(customAnswerEntrySchema).max(100).optional(),
+    fieldPolicyOverrides: fieldPolicyOverridesSchema.optional(),
   })
   .strict()
   .refine((data) => Object.keys(data).length > 0, {
@@ -752,3 +829,179 @@ export function parseTelegramBotEnv(env: Record<string, string | undefined>): Te
   }
   return result.data;
 }
+
+// ---- Chrome Extension (MV3) schemas ----
+
+export const extensionRefreshSchema = z
+  .object({
+    refreshToken: z.string().trim().min(16).max(512),
+  })
+  .strict();
+
+export const extensionLogoutSchema = z
+  .object({
+    refreshToken: z.string().trim().min(1).max(512).optional(),
+  })
+  .strict();
+
+export const extensionMapRequestSchema = z
+  .object({
+    pageUrl: z
+      .url('Must be a valid page URL.')
+      .max(2000)
+      .refine((v) => v.startsWith('https://') || v.startsWith('http://'), {
+        message: 'Only HTTP/HTTPS page URLs are supported.',
+      }),
+    snapshot: formSnapshotSchema,
+    resumeId: resumeIdSchema.optional(),
+  })
+  .strict();
+
+export const extensionMarkAppliedSchema = z
+  .object({
+    applicationUrl: z
+      .url('Must be a valid URL.')
+      .max(2000)
+      .refine((v) => v.startsWith('https://') || v.startsWith('http://'), {
+        message: 'Only HTTP/HTTPS URLs are supported.',
+      }),
+    resumeId: resumeIdSchema.optional(),
+    notes: z.string().trim().max(300).optional(),
+  })
+  .strict();
+
+// ---- AI Job Analysis schemas ----
+
+export const analysisIdSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-fA-F0-9]{24}$/, 'Invalid analysis ID format.');
+
+export const jobAnalysisSourceSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200),
+    url: z
+      .url()
+      .max(2000)
+      .refine((v) => v.startsWith('https://') || v.startsWith('http://'), {
+        message: 'Source URL must use http or https.',
+      }),
+    kind: z.enum(['company', 'platform']).optional(),
+  })
+  .strict();
+
+export const jobAnalysisModelOutputSchema = z
+  .object({
+    companyName: z.string().trim().min(1).max(160),
+    roleTitle: z.string().trim().min(1).max(200),
+    companySize: z.string().trim().min(1).max(500),
+    fundingAndOutlook: z.string().trim().min(1).max(600),
+    reviewsAndRatings: z.string().trim().min(1).max(600),
+    onlinePresenceAndTrust: z.string().trim().min(1).max(600),
+    companyOverviewAndGoals: z.string().trim().min(1).max(700),
+    recommendation: z.string().trim().min(1).max(500),
+    score: z.number().finite().min(1).max(10),
+  })
+  .strict();
+
+export const jobAnalysisSchema = jobAnalysisModelOutputSchema
+  .extend({
+    sources: z.array(jobAnalysisSourceSchema).max(8),
+    groundedWithSearch: z.boolean(),
+    companySourcesFound: z.boolean().optional(),
+    provider: z.string().trim().min(1).max(60),
+    model: z.string().trim().min(1).max(100),
+    analyzedAt: z.iso.datetime(),
+  })
+  .strict();
+
+export const analyzeJobRequestSchema = z
+  .object({
+    applicationUrl: z
+      .url('Must be a valid job URL.')
+      .max(2000)
+      .refine((v) => v.startsWith('https://'), {
+        message: 'Only HTTPS job URLs are supported.',
+      }),
+  })
+  .strict();
+
+export const saveAnalyzedJobRequestSchema = z
+  .object({
+    analysisId: analysisIdSchema,
+    resumeId: resumeIdSchema.optional(),
+  })
+  .strict();
+
+export const telegramAnalyzeJobSchema = z
+  .object({
+    telegramUserId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .regex(/^\d+$/, 'Telegram user ID must be numeric.'),
+    applicationUrl: z
+      .url('Must be a valid job URL.')
+      .max(2000)
+      .refine((v) => v.startsWith('https://'), {
+        message: 'Only HTTPS job URLs are supported.',
+      }),
+  })
+  .strict();
+
+export const telegramSaveAnalyzedJobSchema = z
+  .object({
+    telegramUserId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .regex(/^\d+$/, 'Telegram user ID must be numeric.'),
+    analysisId: analysisIdSchema,
+  })
+  .strict();
+
+export type AnalyzeJobRequest = z.infer<typeof analyzeJobRequestSchema>;
+export type SaveAnalyzedJobRequest = z.infer<typeof saveAnalyzedJobRequestSchema>;
+
+// ---- Saved Jobs schemas ----
+
+export const savedJobIdSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-fA-F0-9]{24}$/, 'Invalid saved job ID format.');
+
+export const savedJobStatusSchema = z.enum(SAVED_JOB_STATUSES);
+
+export const updateSavedJobRequestSchema = z
+  .object({
+    status: savedJobStatusSchema.optional(),
+    notes: z.string().trim().max(1000).nullable().optional(),
+    jobDescription: z.string().trim().max(4000).nullable().optional(),
+    selectedResumeId: resumeIdSchema.nullable().optional(),
+  })
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one field must be provided.',
+  });
+
+export type UpdateSavedJobRequest = z.infer<typeof updateSavedJobRequestSchema>;
+
+export const generateOutreachRequestSchema = z
+  .object({
+    target: z.enum(OUTREACH_TARGETS).default('all'),
+    jobDescription: z.string().trim().max(4000).optional(),
+  })
+  .strict();
+
+export type GenerateOutreachRequest = z.infer<typeof generateOutreachRequestSchema>;
+
+export const outreachModelOutputSchema = z
+  .object({
+    linkedinConnectionNote: z.string().trim().min(1).max(300).optional(),
+    linkedinDm: z.string().trim().min(1).max(1600).optional(),
+    emailSubject: z.string().trim().min(1).max(160).optional(),
+    emailBody: z.string().trim().min(1).max(2500).optional(),
+  })
+  .strict();

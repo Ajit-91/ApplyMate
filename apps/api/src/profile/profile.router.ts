@@ -14,8 +14,14 @@ export function createProfileRouter(options: ProfileRouterOptions): Router {
 
   router.use(options.requireAuth);
 
-  router.get('/field-registry', (_req: Request, res: Response) => {
-    res.status(200).json(options.profileService.getFieldRegistry());
+  router.get('/field-registry', async (req: Request, res: Response) => {
+    const auth = (req as AuthenticatedRequest).auth;
+    if (!auth) {
+      sendError(res, 401, 'UNAUTHORIZED', 'Authentication required.', getRequestId(req));
+      return;
+    }
+    const registry = await options.profileService.getFieldRegistryForUser(auth.userId);
+    res.status(200).json(registry);
   });
 
   router.get('/', async (req: Request, res: Response) => {

@@ -275,6 +275,9 @@ export class FormExecutionEngine {
             fields: snapshot.fields.map((f) => ({
               fieldId: f.fieldId,
               stepKey: snapshot.stepKey,
+              label: f.label,
+              fieldType: f.type,
+              required: f.required,
               profileKey: null,
               mappingKind: 'UNRESOLVED',
               status: 'NEEDS_USER_ACTION',
@@ -559,6 +562,9 @@ export class FormExecutionEngine {
       return {
         fieldId: field.fieldId,
         stepKey: params.stepKey,
+        label: field.label,
+        fieldType: field.type,
+        required: field.required,
         profileKey: meta.profileKey,
         mappingKind: meta.mappingKind,
         status,

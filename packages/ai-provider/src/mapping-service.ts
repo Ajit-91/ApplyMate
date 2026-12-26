@@ -1,7 +1,7 @@
 import type { Logger } from '@applymate/logger';
-import type { FormSnapshot, MappingResult } from '@applymate/shared-types';
+import type { FormSnapshot, MappingResult, ProfileFieldAiPolicy } from '@applymate/shared-types';
 import { validateAndApplyMappingPolicy } from './policy-validator.js';
-import { buildSanitizedMappingInput } from './sanitizer.js';
+import { buildSanitizedMappingInput, selectRegistrySubset } from './sanitizer.js';
 import { AIProviderError, type AIProvider } from './types.js';
 
 export interface FieldMappingServiceOptions {
@@ -23,10 +23,19 @@ export class FieldMappingService {
 
   async mapFormSnapshot(
     snapshot: FormSnapshot,
-    options?: { fallbackToUnresolved?: boolean },
+    options?: {
+      fallbackToUnresolved?: boolean;
+      fieldPolicyOverrides?: Readonly<Record<string, ProfileFieldAiPolicy>>;
+    },
   ): Promise<MappingResult> {
     const startMs = Date.now();
-    const sanitizedInput = buildSanitizedMappingInput(snapshot);
+    const eligibleForSubset = snapshot.fields.filter(
+      (f) => f.visible && f.supported && f.type !== 'password' && f.type !== 'unsupported',
+    );
+    const allowedKeysOverride = options?.fieldPolicyOverrides
+      ? selectRegistrySubset(eligibleForSubset, options.fieldPolicyOverrides)
+      : undefined;
+    const sanitizedInput = buildSanitizedMappingInput(snapshot, allowedKeysOverride);
 
     if (sanitizedInput.fields.length === 0 || sanitizedInput.allowedKeys.length === 0) {
       return {

@@ -8,6 +8,26 @@ export {
   type AutomationTaskDocument,
 } from './models/automation-task.model.js';
 export {
+  JobAnalysisModel,
+  jobAnalysisSubdocumentSchema,
+  toJobAnalysis,
+  toJobAnalysisSubdocument,
+  type JobAnalysisDocument,
+  type JobAnalysisSubdocument,
+} from './models/job-analysis.model.js';
+export {
+  MongooseJobAnalysisRepository,
+  type JobAnalysisRepository,
+  type StoredJobAnalysisRecord,
+} from './job-analysis.repository.js';
+export { SavedJobModel, type SavedJobDocument } from './models/saved-job.model.js';
+export {
+  MongooseSavedJobRepository,
+  type CreateSavedJobInput,
+  type SavedJobRepository,
+  type UpdateSavedJobInput,
+} from './saved-job.repository.js';
+export {
   TaskCheckpointModel,
   type TaskCheckpointDocument,
 } from './models/task-checkpoint.model.js';

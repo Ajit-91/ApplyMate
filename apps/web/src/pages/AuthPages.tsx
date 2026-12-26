@@ -30,7 +30,7 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       await login({ email: email.trim(), password });
-      navigate('/profile');
+      navigate('/dashboard');
     } catch (err) {
       if (err instanceof ApiClientError) {
         setError(err.message);

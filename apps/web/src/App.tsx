@@ -3,10 +3,11 @@ import { Navbar } from './components/Navbar';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { RouterProvider, useRouter } from './lib/router';
 import { LoginPage, RegisterPage } from './pages/AuthPages';
+import { DashboardPage } from './pages/DashboardPage';
 import { LandingPage } from './pages/LandingPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { ResumesPage } from './pages/ResumesPage';
-import { ReviewPage } from './pages/ReviewPage';
+import { SavedJobDetailPage } from './pages/SavedJobDetailPage';
 
 function Redirect({ to }: { to: string }) {
   const { navigate } = useRouter();
@@ -22,7 +23,7 @@ function AppRoutes() {
 
   if (path === '/login') {
     if (!loading && user) {
-      return <Redirect to="/profile" />;
+      return <Redirect to="/dashboard" />;
     }
     return <LoginPage />;
   }
@@ -32,6 +33,35 @@ function AppRoutes() {
       return <Redirect to="/profile" />;
     }
     return <RegisterPage />;
+  }
+
+  if (path === '/dashboard') {
+    if (loading) {
+      return (
+        <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+          <p className="text-sm text-slate-400">Checking your session…</p>
+        </main>
+      );
+    }
+    if (!user) {
+      return <Redirect to="/login" />;
+    }
+    return <DashboardPage />;
+  }
+
+  if (path.startsWith('/jobs/')) {
+    if (loading) {
+      return (
+        <main className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
+          <p className="text-sm text-slate-400">Checking your session…</p>
+        </main>
+      );
+    }
+    if (!user) {
+      return <Redirect to="/login" />;
+    }
+    const jobId = decodeURIComponent(path.slice('/jobs/'.length).split('/')[0] ?? '');
+    return <SavedJobDetailPage jobId={jobId} />;
   }
 
   if (path === '/profile') {
@@ -60,21 +90,6 @@ function AppRoutes() {
       return <Redirect to="/login" />;
     }
     return <ResumesPage />;
-  }
-
-  if (path.startsWith('/review/')) {
-    if (loading) {
-      return (
-        <main className="mx-auto max-w-5xl px-4 py-12 sm:px-6">
-          <p className="text-sm text-slate-400">Checking your session…</p>
-        </main>
-      );
-    }
-    if (!user) {
-      return <Redirect to="/login" />;
-    }
-    const taskId = path.slice('/review/'.length).split('/')[0] ?? '';
-    return <ReviewPage taskId={taskId} />;
   }
 
   return <LandingPage />;

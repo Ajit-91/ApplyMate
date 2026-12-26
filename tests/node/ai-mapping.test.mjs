@@ -125,4 +125,59 @@ describe('Phase 5 AI Mapping (node test)', () => {
     assert.equal(result.telemetry.errorCategory, 'QUOTA_EXHAUSTED');
     assert.ok(result.suggestions.every((s) => s.mappingKind === 'UNRESOLVED'));
   });
+
+  it('honors per-user canShareWithAI overrides in FieldMappingService', async () => {
+    let seenAllowedKeys = [];
+    const mockProvider = {
+      name: 'mock',
+      model: 'mock',
+      async mapFields(sanitizedInput) {
+        seenAllowedKeys = sanitizedInput.allowedKeys.map((k) => k.key);
+        return {
+          rawOutput: {
+            mappings: [
+              {
+                fieldId: 'fld_0000000000000001',
+                profileKey: 'personal.email',
+                mappingKind: 'DIRECT',
+                confidence: 0.99,
+                requiresReview: false,
+              },
+            ],
+          },
+          telemetry: { provider: 'mock', model: 'mock', latencyMs: 1 },
+        };
+      },
+    };
+    const logger = createLogger({
+      service: 'ai-override-test',
+      level: 'silent',
+      destination: new Writable({
+        write(_c, _e, cb) {
+          cb();
+        },
+      }),
+    });
+    const service = new FieldMappingService({ provider: mockProvider, logger });
+    const result = await service.mapFormSnapshot(SNAPSHOT, {
+      fieldPolicyOverrides: {
+        'personal.email': {
+          canShareWithAI: false,
+          canUseForAnswerGeneration: false,
+          requiresUserApproval: false,
+        },
+        'personal.salaryExpectation': {
+          canShareWithAI: true,
+          canUseForAnswerGeneration: false,
+          requiresUserApproval: true,
+        },
+      },
+    });
+    // personal.email removed from AI prompt AND rejected if AI still returns it
+    assert.equal(seenAllowedKeys.includes('personal.email'), false);
+    assert.equal(seenAllowedKeys.includes('personal.salaryExpectation'), true);
+    const emailSuggestion = result.suggestions.find((s) => s.fieldId === 'fld_0000000000000001');
+    assert.equal(emailSuggestion.mappingKind, 'UNRESOLVED');
+    assert.equal(result.rejectedCount >= 1, true);
+  });
 });

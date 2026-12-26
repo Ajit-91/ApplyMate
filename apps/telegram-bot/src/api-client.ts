@@ -1,4 +1,4 @@
-import type { TaskSummary } from '@applymate/shared-types';
+import type { AnalyzeJobResponse, SaveJobFromAnalysisResponse } from '@applymate/shared-types';
 
 export class ApplyMateApiError extends Error {
   public readonly statusCode: number;
@@ -14,10 +14,8 @@ export class ApplyMateApiError extends Error {
 
 export interface ApplyMateApiClient {
   completeLink(code: string, telegramUserId: string): Promise<{ linked: boolean }>;
-  getTask(taskId: string, telegramUserId: string): Promise<TaskSummary>;
-  pauseTask(taskId: string, telegramUserId: string): Promise<TaskSummary>;
-  resumeTask(taskId: string, telegramUserId: string): Promise<TaskSummary>;
-  cancelTask(taskId: string, telegramUserId: string): Promise<TaskSummary>;
+  analyzeJob(applicationUrl: string, telegramUserId: string): Promise<AnalyzeJobResponse>;
+  saveAnalyzedJob(analysisId: string, telegramUserId: string): Promise<SaveJobFromAnalysisResponse>;
 }
 
 export interface HttpApplyMateApiClientOptions {
@@ -42,7 +40,7 @@ export class HttpApplyMateApiClient implements ApplyMateApiClient {
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
-  private async request<T>(path: string, init: RequestInit): Promise<T> {
+  private async request<T>(path: string, init: RequestInit, timeoutMs?: number): Promise<T> {
     const url = `${this.apiBaseUrl}${path}`;
     const response = await this.fetchImpl(url, {
       ...init,
@@ -51,7 +49,7 @@ export class HttpApplyMateApiClient implements ApplyMateApiClient {
         'x-telegram-service-token': this.serviceToken,
         ...(init.headers ?? {}),
       },
-      signal: AbortSignal.timeout(this.timeoutMs),
+      signal: AbortSignal.timeout(timeoutMs ?? this.timeoutMs),
     });
 
     if (!response.ok) {
@@ -83,45 +81,27 @@ export class HttpApplyMateApiClient implements ApplyMateApiClient {
     });
   }
 
-  async getTask(taskId: string, telegramUserId: string): Promise<TaskSummary> {
-    const qs = new URLSearchParams({ telegramUserId }).toString();
-    const res = await this.request<{ task: TaskSummary }>(
-      `/api/v1/internal/telegram/tasks/${encodeURIComponent(taskId)}?${qs}`,
-      { method: 'GET' },
-    );
-    return res.task;
-  }
-
-  async pauseTask(taskId: string, telegramUserId: string): Promise<TaskSummary> {
-    const res = await this.request<{ task: TaskSummary }>(
-      `/api/v1/internal/telegram/tasks/${encodeURIComponent(taskId)}/pause`,
+  async analyzeJob(applicationUrl: string, telegramUserId: string): Promise<AnalyzeJobResponse> {
+    return this.request<AnalyzeJobResponse>(
+      '/api/v1/internal/telegram/analyze-job',
       {
         method: 'POST',
-        body: JSON.stringify({ telegramUserId }),
+        body: JSON.stringify({ applicationUrl, telegramUserId }),
       },
+      Math.max(this.timeoutMs, 35_000),
     );
-    return res.task;
   }
 
-  async resumeTask(taskId: string, telegramUserId: string): Promise<TaskSummary> {
-    const res = await this.request<{ task: TaskSummary }>(
-      `/api/v1/internal/telegram/tasks/${encodeURIComponent(taskId)}/resume`,
+  async saveAnalyzedJob(
+    analysisId: string,
+    telegramUserId: string,
+  ): Promise<SaveJobFromAnalysisResponse> {
+    return this.request<SaveJobFromAnalysisResponse>(
+      '/api/v1/internal/telegram/save-analyzed-job',
       {
         method: 'POST',
-        body: JSON.stringify({ telegramUserId }),
+        body: JSON.stringify({ analysisId, telegramUserId }),
       },
     );
-    return res.task;
-  }
-
-  async cancelTask(taskId: string, telegramUserId: string): Promise<TaskSummary> {
-    const res = await this.request<{ task: TaskSummary }>(
-      `/api/v1/internal/telegram/tasks/${encodeURIComponent(taskId)}/cancel`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ telegramUserId }),
-      },
-    );
-    return res.task;
   }
 }

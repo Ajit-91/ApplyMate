@@ -48,7 +48,23 @@ describe('database Mongoose models (node test)', () => {
           answer: 'Synthetic answer',
         },
       ],
+      fieldPolicyOverrides: [
+        {
+          key: 'personal.fullName',
+          canShareWithAI: true,
+          canUseForAnswerGeneration: false,
+          requiresUserApproval: true,
+        },
+        {
+          key: 'personal.gender',
+          canShareWithAI: false,
+          canUseForAnswerGeneration: false,
+          requiresUserApproval: false,
+        },
+      ],
     });
     await assert.doesNotReject(() => doc.validate());
+    assert.equal(doc.fieldPolicyOverrides.length, 2);
+    assert.equal(doc.fieldPolicyOverrides[0].key, 'personal.fullName');
   });
 });

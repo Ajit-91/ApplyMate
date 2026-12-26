@@ -17,8 +17,19 @@ export function createCorsMiddleware(allowedOrigins: readonly string[]) {
   return (req: Request, res: Response, next: NextFunction): void => {
     const originHeader = req.headers.origin;
     if (typeof originHeader === 'string' && originHeader.length > 0) {
+      const lowerOrigin = originHeader.trim().toLowerCase();
       const normalized = normalizeOrigin(originHeader);
-      if (originSet.has(normalized)) {
+      const isExtensionRoute = req.path.startsWith('/api/v1/extension');
+      // Node URL().origin returns "null" for chrome-extension:// schemes, so check the raw header strictly.
+      const isExtensionOrigin = /^chrome-extension:\/\/[a-p]{32}$/.test(lowerOrigin);
+
+      if (isExtensionRoute && isExtensionOrigin) {
+        // Bearer-authenticated Chrome Extension routes never use cookies or credentials.
+        res.setHeader('access-control-allow-origin', lowerOrigin);
+        res.setHeader('access-control-allow-methods', 'GET,POST,OPTIONS');
+        res.setHeader('access-control-allow-headers', 'Content-Type, Authorization');
+        res.setHeader('vary', 'Origin');
+      } else if (originSet.has(normalized)) {
         res.setHeader('access-control-allow-origin', originHeader);
         res.setHeader('access-control-allow-credentials', 'true');
         res.setHeader('access-control-allow-methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
@@ -52,6 +63,12 @@ export function createCsrfOriginMiddleware(allowedOrigins: readonly string[]) {
 
   return (req: Request, res: Response, next: NextFunction): void => {
     if (SAFE_METHODS.has(req.method)) {
+      next();
+      return;
+    }
+
+    // Extension token endpoints are stateless (no cookies set or read).
+    if (req.path.startsWith('/extension/auth/')) {
       next();
       return;
     }

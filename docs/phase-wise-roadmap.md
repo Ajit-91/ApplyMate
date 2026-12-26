@@ -4,183 +4,139 @@
 
 Status values: `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED`, `DONE`, `APPROVED`.
 
-## Phase 0 — Foundation and architecture
-Scope:
-- Inspect environment and create npm-workspaces monorepo.
-- Root scripts, strict TypeScript config, lint/format, shared conventions.
-- `.gitignore`, `.env.example`, README, health conventions.
-- Minimal package/app scaffolds only; no business features.
+## Completed Foundation & Pivots (Phases 0–9 + Extension-First Refactor)
+
+### Phase 0 — Foundation and architecture (`APPROVED`)
+- npm workspaces monorepo, strict TypeScript, ESLint/Prettier, Zod env validation, Pino redaction, `/health` & `/ready`.
+- Rollup native-addon block resolved via `@rollup/wasm-node@4.71.1` override.
+
+### Phase 1 — Authentication and user profile (`APPROVED`)
+- Email/password auth only (`bcryptjs`), HS256 JWT access tokens (`jose`) + rotating SHA-256-hashed refresh tokens in MongoDB, Origin/Referer CSRF protection.
+- Structured profile CRUD (`personal` including `firstName`/`middleName`/`lastName`/computed `fullName`, `phoneCountryCode`, `gender`, `dateOfBirth`, `currentSalary`, `salaryCurrency`, `totalExperienceYears`, `totalExperienceMonths`, `preferredLocations`; `education`, `experience`, `skills`, `projects`, `customAnswers`).
+- Editable per-user Field Registry policies (all 36 keys matching profile schemas; `canShareWithAI` and `requiresUserApproval` enforced per user, `canUseForAnswerGeneration` reserved).
+
+### Phase 2 — Resume management (`APPROVED`)
+- Private Backblaze B2 presigned upload/download via S3 SDK (PDF only, max 5 MB, `%PDF-` magic-byte check, permanent multi-version delete).
+
+### Phases 3–8 — Original Playwright/Worker Automation & Telegram (`APPROVED`, later refactored)
+- Built and verified Playwright browser infrastructure, DOM detection, Gemini metadata-only AI mapping, form execution engine, recovery/approval, worker/review APIs, and Telegram bot linking.
+- **Cleanup completed (user-approved):** Removed `apps/browser-worker`, `packages/queue` (`bullmq`/`ioredis`), `infrastructure/oracle/`, `worker.router.ts`, `task.router.ts`, `task.service.ts`, `apps/api/src/review/`, unused Telegram task-control endpoints/commands (`/status`, `/pause`, `/resume`, `/cancel`, `/review`), and legacy web task/review UI.
+- `@applymate/automation-engine` remains for shared `resolveAllowedProfileValue` policy resolution (zero Playwright/Redis dependencies).
+
+### Phase 9 — Saved Jobs Dashboard & Tracking (`APPROVED` / updated)
+- Replaced legacy task tracking UI with the clean **`saved_jobs`** collection (`SavedJobModel`, zero Playwright fields).
+- Active statuses: **`SAVED`**, **`APPLIED`**, **`INTERVIEWING`**, **`REJECTED`**, **`SKIPPED`**, **`ARCHIVED`** (`IN_PROGRESS` removed).
+- Sources: `web`, `telegram`, `extension`.
+- Dashboard (`/dashboard`) and Saved Job Detail page (`/jobs/:jobId`) with status filters, search, inline status updates, notes, **Open job URL ↗**, delete, and Telegram connection panel.
+
+### Chrome Extension (`apps/extension`, Manifest V3) (`DONE`)
+- Primary execution layer in the user's live authenticated Chrome session (no remote VM/noVNC needed, zero `SUBMISSION_UNKNOWN` ambiguity).
+- Stateless Bearer-token auth (`/api/v1/extension/auth/{login,refresh,logout}`), `chrome-extension://` CORS (no cookies/credentials).
+- `POST /api/v1/extension/map-and-resolve` (respects per-user `canShareWithAI` and `requiresUserApproval` overrides; never sends profile values to AI; keeps approval-required fields unchecked by default).
+- Attaches selected PDF resume via `DataTransfer`, fills repeating Employer/Education sections, highlights manual fields, never clicks final Submit, and **Mark Applied** saves an `APPLIED` entry directly to `saved_jobs`.
+- Queue tab reads `/api/v1/jobs`.
+
+### AI Job Analysis & Free Grounded Search Stack (`DONE`)
+- Two-step **Analyze → Save to Jobs** flow in both Web (`/dashboard`) and Telegram (`/analyze <https://url>` or pasting any HTTPS job URL + inline **Save to Tasks** button → `/jobs/:jobId`).
+- Stores pending analyses in `job_analyses` (24-hour TTL index) and embeds saved `jobAnalysis` directly on `saved_jobs`.
+- Extracts JSON-LD `JobPosting.hiringOrganization.name` and skips job-board `og:site_name` (e.g. `Frontrunner Jobs`) when identifying the real hiring company; includes URL slug fallback.
+- **Tavily free web search** runs 3 targeted queries (including `site:linkedin.com/company` for LinkedIn employee ranges like `2-10 employees`), matches company identity against `title + url` only (filtering out LinkedIn "Similar pages" noise), separates **Company Sources** vs **Job Platform References**, and shows an explicit warning when `companySourcesFound === false`.
+- **LLM fallback chain (configured order):**
+  1. Primary: `gemini:gemini-2.5-flash` (with native `responseMimeType: 'application/json'` when Tavily provides context, or `google_search` fallback)
+  2. Secondary: `groq:openai/gpt-oss-120b`
+  3. Last fallback: `gemini:gemini-2.5-flash-lite` (via `GEMINI_FALLBACK_MODELS`)
+  4. Optional extra: `openrouter:openrouter/free` (if `OPENROUTER_API_KEY` is set)
+- 6 concise points saved & shown on `/jobs/:jobId`: Company Size, Funding & Future Outlook, Reviews & Ratings, Online Presence & Trust, About/Goals/Culture, AI Recommendation & Score (`1–10`).
+
+---
+
+## Planned Future Phases
+
+### Phase 10 — Interview Brief & Prep Pack (`NOT_STARTED`)
+Scope (triggered on saved jobs with status `INTERVIEWING`):
+- **Generate Interview Prep** button on `/jobs/:jobId` (and persisted in `saved_jobs.interviewPrep`).
+- Tavily searches `<company> <role> interview questions experience glassdoor` (plus LeetCode/AmbitionBox snippets), reusing the existing Gemini → Groq → Flash-Lite fallback chain.
+- Structured brief saved on the job:
+  - Likely interview rounds (HR screen, coding/DSA, system design, managerial)
+  - Role-specific technical topics to revise
+  - Commonly asked company questions grounded in web sources (with clickable source links)
+  - "Why this company?" talking points tied to mission/goals
+  - Smart questions to ask the interviewer
+- Interactive prep checklist so users can tick off topics as they study.
 Acceptance:
-- Clean install.
-- Lint, typecheck, tests, and builds pass.
-- No secrets committed.
-- Workspace boundaries documented.
-Tests: CI smoke, package resolution, env validation.
+- Only available / prompted when status is `INTERVIEWING` (or reopened later).
+- No user profile values sent to AI.
+- Grounded sources filtered to safe `http/https` URLs; explicit notice if no company-specific interview reports are found.
+- Prep pack and checklist state persist in MongoDB across reloads.
+Tests: Tavily query/filtering tests, schema validation, API ownership (User A vs User B), UI rendering & persistence tests.
 Stop for approval.
 
-## Phase 1 — Authentication and user profile
+### Phase 11 — Profile-to-JD Gap & STAR Story Mapper (`NOT_STARTED`)
 Scope:
-- Email/password registration, login, logout, and current-user endpoint.
-- User/profile models and CRUD.
-- Education, experience, skills, projects, custom answers.
-- Field Registry and profile policies.
+- Explicit opt-in toggle/button on `/jobs/:jobId` (status `INTERVIEWING`) before sending any profile context to AI.
+- Compares **non-sensitive** profile fields only (`skills`, `experience` titles/summaries, `projects` — never email, phone, DOB, gender, or salary) against the job description/analysis.
+- Produces:
+  - Matching strengths and the top 2 projects/roles to highlight
+  - Skill/experience gaps to revise before the interview
+  - 3 ready-to-tell **STAR stories** grounded strictly in the user's own experience entries (no fabricated metrics or projects).
 Acceptance:
-- Register/login/logout/me works.
-- Passwords are hashed; authentication and authorization boundaries are tested.
-- User A cannot access User B data.
-- Profile CRUD validated with Zod.
-- Sensitive values excluded from logs.
-Tests: auth unit/integration, authorization matrix, validation, rate limiting, and session/token security.
+- Requires explicit user confirmation before sending non-sensitive profile data to AI.
+- Sensitive fields (`email`, `phone`, `dateOfBirth`, `gender`, `currentSalary`, `salaryExpectation`, `workAuthorization`) are strictly stripped by backend code.
+- Output clearly distinguishes user facts from suggested framing.
+Tests: sanitizer allowlist test verifying zero sensitive fields leave the backend, schema validation, ownership test, UI opt-in flow test.
 Stop for approval.
 
-## Phase 2 — Resume management
+### Phase 12 — Salary & Offer Prep Card (`NOT_STARTED`)
 Scope:
-- Private Backblaze B2 integration.
-- Upload intent/completion, metadata, list, default, select, delete.
-- File validation and ownership.
+- Triggered on `/jobs/:jobId` when status is `INTERVIEWING` (or optional offer prep).
+- Tavily searches `<company> <role> salary levels.fyi ambitionbox glassdoor` to compile public compensation ranges and concise negotiation talking points.
+- Never sends the user's personal `currentSalary` or `salaryExpectation` to AI.
 Acceptance:
-- No public permanent resume URL.
-- Object metadata consistent with B2.
-- Delete cleans object and DB record safely.
-- Resume bytes never reach AI.
-Tests: mocked B2 integration, file signature/size validation, ownership, deletion retries.
+- Clear disclaimer when public salary data is scarce or estimates vary by location/level.
+- All source URLs validated (`http/https`).
+- Zero personal compensation values included in AI prompts or logs.
+Tests: mocked Tavily + LLM tests, privacy assertion ensuring compensation values never reach prompts, UI rendering test.
 Stop for approval.
 
-## Phase 3 — Browser infrastructure
+### Phase 13 — Telegram Interview Reminders (`NOT_STARTED`)
 Scope:
-- Oracle worker bootstrap and deployment scripts.
-- Playwright/Chromium installation.
-- Browser session manager, headless mode, task lease and cleanup.
-- Resource benchmark and one-session limit.
-- Prototype Xvfb/noVNC stack only after headless baseline.
+- Optional interview schedule fields (`scheduledAt` UTC, `roundName`, `meetingNote`) on `saved_jobs`.
+- Reminder scheduler (in-process or lightweight DB-backed cron job — no Redis/BullMQ required) sending Telegram messages via the existing linked bot **24 hours** and **1 hour** before the scheduled interview with concise prep highlights and a direct `/jobs/:jobId` link.
+- Prevents duplicate reminder sends via persisted `remindersSent` markers.
 Acceptance:
-- Worker can start/stop one browser reliably.
-- No public DevTools/VNC port.
-- Resource metrics captured.
-- Remote viewer optional and can be disabled.
-- No Docker dependency.
-Tests: worker smoke, timeout/cleanup, crash/restart, memory benchmark on VM.
+- Reminders only send to the linked owner's Telegram account.
+- Editing/cancelling an interview date resets or cancels pending reminders.
+- No sensitive profile values in Telegram reminder payloads.
+Tests: scheduler time-window unit tests, idempotent deduplication tests, Telegram API client tests, timezone/UTC handling tests.
 Stop for approval.
 
-## Phase 4 — Form detection
-Scope:
-- Inspect visible fields, labels, types, options, required state, buttons, file inputs.
-- Stable field IDs and sanitized metadata.
-- Dynamic/conditional reinspection.
-Acceptance:
-- Detection fixture coverage.
-- No password/cookie/hidden-value leakage.
-- Unknown controls marked unsupported/unresolved.
-Tests: synthetic local forms and Playwright fixtures.
-Stop for approval.
-
-## Phase 5 — AI mapping
-Scope:
-- AI provider interface and Gemini adapter.
-- Sanitization and registry subset selection.
-- Structured mapping output, Zod validation, confidence/review.
-Acceptance:
-- AI gets metadata/allowed key definitions, not profile values by default.
-- Invalid/arbitrary model output rejected.
-- Sensitive fields unresolved or require user review.
-- Quota and timeout failures handled.
-Tests: provider mocks, prompt-injection fixtures, schema and policy tests.
-Stop for approval.
-
-## Phase 6 — Form execution engine
-Scope:
-- Resolve allowed values server-side.
-- Fill supported controls, upload resume, verify.
-- Multi-step handling.
-- Persist checkpoints and resume from them.
-Acceptance:
-- Engine independent of HTTP/Telegram.
-- Field states correct.
-- Checkpoint after each completed step.
-- Browser restart can re-inspect and reconstruct safe progress.
-Tests: local multi-step forms, dynamic fields, browser crash/restart, changed profile values.
-Stop for approval.
-
-## Phase 7 — Recovery and approval
-Scope:
-- Error classification and bounded retries.
-- User intervention pause/resume.
-- Checkpoint manager and expiry.
-- Review UI/API.
-- Explicit final approval and submission verification.
-Acceptance:
-- No submit without task-specific approval.
-- Approval persisted and auditable.
-- Ambiguous result becomes UNKNOWN; no blind retry.
-- Inactivity cleanup and resume path works in test fixtures.
-Tests: fault injection, duplicate-click prevention, stale approval, crash during submit.
-Stop for approval.
-
-## Phase 8 — Automation API and Telegram
-Scope:
-- Public task API and authenticated worker protocol.
-- Telegram bot adapter using grammY.
-- Secure account linking.
-- Task status, pause/resume/cancel, notifications, scoped review links.
-Acceptance:
-- Telegram uses same API/engine.
-- No Telegram-specific logic in engine.
-- User ownership enforced.
-Tests: API integration, bot command tests, account-link expiry/replay.
-Stop for approval.
-
-## Phase 9 — Dashboard and tracking
-Scope:
-- Task history/details, status timeline, field review, resume task, errors, metrics.
-- Progress via polling initially; consider Socket.IO only if needed.
-Acceptance:
-- Clear status and recovery actions.
-- No sensitive values in notification/event payloads.
-- Accessible responsive UI.
-Tests: component, API integration, E2E task lifecycle.
-Stop for approval.
-
-## Phase 10 — Job discovery (deferred)
+### Phase 14 — Job discovery (deferred) (`NOT_STARTED`)
 Scope:
 - Authorized source integrations and job normalization.
 - Filtering/matching and deduplication.
-- Start automation from selected job.
+- Analyze/save directly into `saved_jobs`.
 Acceptance:
 - Respect source terms and access restrictions.
 - No unsupported scraping or bypass.
-- Direct URL automation remains usable without discovery.
+- Direct URL analysis & extension workflow remain usable without discovery.
 Stop for approval.
 
-## Phase 11 — Production hardening
+### Phase 15 — Production hardening (`NOT_STARTED`)
 Scope:
 - Security review, monitoring, backups, retention, incident response.
-- Performance and resource optimization.
+- Performance and cost optimization (Tavily/AI caching, rate limiting).
 - CI/CD and deployment verification.
 Acceptance:
 - Recovery drills and backup restore tested.
 - Security issues triaged.
-- Resource limits documented.
 - Operational runbooks complete.
 Stop for approval.
 
 ## Roadmap status
-- **Phase 0 — Foundation and architecture:** `APPROVED` (user approved proceeding to Phase 1; Rollup native-addon block subsequently resolved via official `@rollup/wasm-node@4.71.1` override).
-- **Phase 1 — Authentication and user profile:** `APPROVED` (user approved and proceeded to Phase 2).
-- **Phase 2 — Resume management:** `APPROVED` (live Backblaze B2 upload confirmed; hard-delete fix applied to remove all exact-key B2 versions and delete markers via `ListObjectVersionsCommand` + `VersionId`).
-- **Phase 3 — Browser infrastructure:** `APPROVED` (user approved and proceeded to Phase 4; added conditional Windows dev support + `smoke:local` script).
-- **Phase 4 — Form detection:** `APPROVED` (user approved and proceeded to Phase 5; verified in real Playwright Chromium via `test:fixtures`).
-- **Phase 5 — AI mapping:** `APPROVED` (user approved and proceeded to Phase 6; live `gemini-2.5-flash` mapping test passed).
-- **Phase 6 — Form execution engine:** `APPROVED` (user approved and proceeded to Phase 7; real Playwright Chromium E2E `test:engine` passed).
-- **Phase 7 — Recovery and approval:** `APPROVED` (user approved and proceeded to Phase 8).
-- **Phase 8 — Automation API and Telegram:** `DONE` (awaiting user approval before Phase 9)
-  - Shared contracts, validation & logging: `TaskSummary`, `QUEUE_JOB_ACTIONS`, `TaskQueueJobPayload`, `TelegramLinkCodeResponse`, `TelegramAccountStatusResponse`, `TelegramNotificationPayload` in `@applymate/shared-types`; `createTaskRequestSchema`, `workerClaimTaskSchema`, `workerUpdateStatusSchema`, `workerCheckpointSchema`, `telegramCompleteLinkSchema`, `telegramTaskActionSchema`, `telegramBotEnvSchema`, and `TELEGRAM_BOT_TOKEN` / `TELEGRAM_SERVICE_TOKEN` / `TELEGRAM_LINK_TTL_SECONDS` env keys in `@applymate/validation`; Pino redaction for `x-telegram-service-token`, `telegramBotToken`, `telegramServiceToken`, `linkCode`, and `codeHash` in `@applymate/logger`.
-  - Queue producer (`@applymate/queue`): minimal BullMQ `^6.9.0` + Redis producer (`BullMqTaskQueueProducer`) with `assertSafeQueuePayload` enforcing ID-only payloads (`taskId`, `action`, `requestedAt`), `parseRedisConnection` supporting `rediss://` TLS, and `buildQueueJobId` avoiding colons rejected by BullMQ (`0` npm audit vulnerabilities).
-  - Database (`@applymate/database`): `TelegramLinkCodeModel` (unique `codeHash` + TTL on `expiresAt`), `TelegramAccountModel` (unique `userId` and `telegramUserId`), `TaskEventModel` (indexed `{ taskId: 1, occurredAt: 1 }` and `{ userId: 1, occurredAt: -1 }`), `MongooseTelegramRepository` (atomic single-use `redeemLinkCodeAtomic`), `MongooseTaskEventRepository`, and extended `task.repository.ts` (`create`, `findByIdempotencyKey`, `findById`, `listByUser`, `updateStatusForUser`, `claimByWorker`, `updateFromWorker`).
-  - API (`apps/api`):
-    - Public task API (`/api/v1/automation/tasks`, list, get, pause, resume, cancel, events polling) with SSRF URL validation (`apps/api/src/automation/url-validator.ts`), idempotency key deduplication, resume ownership check, and CSRF + JWT auth.
-    - Internal worker protocol (`/api/v1/internal/worker/tasks/:taskId/{claim,status,checkpoint,profile-values,approval}`) protected by constant-time `x-worker-token` (`crypto.timingSafeEqual`) outside browser CSRF middleware.
-    - Telegram linking API (`/api/v1/telegram/{link-code,status,link}`) and internal bot API (`/api/v1/internal/telegram/{complete-link,tasks/:taskId,tasks/:taskId/pause|resume|cancel}`) protected by constant-time `x-telegram-service-token` and reusing the same `TaskService`.
-  - Telegram bot adapter (`apps/telegram-bot`): `grammY` pure API client (`HttpApplyMateApiClient` + `createTelegramBot`) handling `/start`, `/link <code>`, `/status <taskId>`, `/pause <taskId>`, `/resume <taskId>`, `/cancel <taskId>`, and `/review <taskId>` (scoped `${PUBLIC_APP_URL}/review/${taskId}` links). Verified zero Telegram-specific logic in `@applymate/automation-engine` and zero engine/DB/Playwright imports in `apps/telegram-bot`.
-  - Passing checks: `npm run format`, `npm run lint`, `npm run typecheck` (all **13** workspaces), `npm run build:apps` (`vite build` 2.02s), `npm audit` (**0 vulnerabilities**), `node --test tests/node/*.test.mjs` (**30/30** passing across 11 suites), `@applymate/queue` Vitest (**5/5** passing), and `@applymate/telegram-bot` Vitest (**5/5** passing).
-- **Phases 9–11:** `NOT_STARTED`.
-- Stop here and wait for explicit user approval before starting Phase 9 (Dashboard and tracking).
+- **Phases 0–9 (including Extension pivot, AI Job Analysis, `saved_jobs` schema, Playwright/worker/queue cleanup, and `IN_PROGRESS` removal):** `DONE` / `APPROVED`.
+- **Phase 10 — Interview Brief & Prep Pack:** `NOT_STARTED`
+- **Phase 11 — Profile-to-JD Gap & STAR Story Mapper:** `NOT_STARTED`
+- **Phase 12 — Salary & Offer Prep Card:** `NOT_STARTED`
+- **Phase 13 — Telegram Interview Reminders:** `NOT_STARTED`
+- **Phase 14 — Job discovery (deferred):** `NOT_STARTED`
+- **Phase 15 — Production hardening:** `NOT_STARTED`

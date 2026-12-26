@@ -14,9 +14,11 @@ const PERSONAL_KEY_GETTERS: Readonly<
 > = {
   'personal.fullName': (p) => p.fullName,
   'personal.firstName': (p) => p.firstName,
+  'personal.middleName': (p) => p.middleName,
   'personal.lastName': (p) => p.lastName,
   'personal.pronouns': (p) => p.pronouns,
   'personal.email': (p) => p.email,
+  'personal.phoneCountryCode': (p) => p.phoneCountryCode,
   'personal.phone': (p) => p.phone,
   'personal.location': (p) => p.location,
   'personal.city': (p) => p.city,
@@ -32,6 +34,13 @@ const PERSONAL_KEY_GETTERS: Readonly<
   'personal.requiresSponsorship': (p) => p.requiresSponsorship,
   'personal.willingToRelocate': (p) => p.willingToRelocate,
   'personal.salaryExpectation': (p) => p.salaryExpectation,
+  'personal.currentSalary': (p) => p.currentSalary,
+  'personal.salaryCurrency': (p) => p.salaryCurrency,
+  'personal.totalExperienceYears': (p) => p.totalExperienceYears,
+  'personal.totalExperienceMonths': (p) => p.totalExperienceMonths,
+  'personal.preferredLocations': (p) => p.preferredLocations,
+  'personal.gender': (p) => p.gender,
+  'personal.dateOfBirth': (p) => p.dateOfBirth,
   'personal.earliestStartDate': (p) => p.earliestStartDate,
   'personal.noticePeriod': (p) => p.noticePeriod,
 };
@@ -91,8 +100,24 @@ export function resolveAllowedProfileValue(
     };
   }
 
-  // Non-scalar collection keys (education, experience, skills, projects) require step-specific
-  // structured mapping in future extensions rather than flattening blindly.
+  if (profileKey === 'skills') {
+    const names = profile.skills.map((s) => s.name.trim()).filter(Boolean);
+    if (names.length === 0) {
+      return { resolved: false, reason: 'PROFILE_VALUE_MISSING' };
+    }
+    return { resolved: true, value: names.join(', ') };
+  }
+
+  if (profileKey === 'experience') {
+    const years = profile.personal.totalExperienceYears?.trim();
+    if (!years) {
+      return { resolved: false, reason: 'PROFILE_VALUE_MISSING' };
+    }
+    return { resolved: true, value: years };
+  }
+
+  // Remaining non-scalar collection keys (education, projects) require step-specific
+  // structured mapping rather than flattening blindly.
   return { resolved: false, reason: 'UNSUPPORTED_KEY_KIND' };
 }
 

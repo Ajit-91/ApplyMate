@@ -1,10 +1,23 @@
 import {
-  MongooseAuditEventRepository,
-  MongooseAutomationTaskRepository,
+  FallbackJobAnalyzer,
+  FallbackOutreachGenerator,
+  FieldMappingService,
+  GeminiAIProvider,
+  GeminiJobAnalyzer,
+  GeminiOutreachGenerator,
+  TavilySearchClient,
+  createGroqJobAnalyzer,
+  createGroqOutreachGenerator,
+  createOpenRouterJobAnalyzer,
+  createOpenRouterOutreachGenerator,
+  type NamedJobAnalyzer,
+  type NamedOutreachGenerator,
+} from '@applymate/ai-provider';
+import {
+  MongooseJobAnalysisRepository,
   MongooseRefreshTokenRepository,
   MongooseResumeRepository,
-  MongooseTaskCheckpointRepository,
-  MongooseTaskEventRepository,
+  MongooseSavedJobRepository,
   MongooseTelegramRepository,
   MongooseUserProfileRepository,
   MongooseUserRepository,
@@ -13,17 +26,17 @@ import {
   getDatabaseReadiness,
 } from '@applymate/database';
 import { createLogger } from '@applymate/logger';
-import { BullMqTaskQueueProducer } from '@applymate/queue';
 import { B2S3StorageClient } from '@applymate/storage';
 import { assertProductionApiEnv, isB2Configured, parseApiEnv } from '@applymate/validation';
 import { createApp } from './app.js';
 import { AuthService } from './auth/auth.service.js';
 import { BcryptPasswordHasher } from './auth/password.js';
 import type { TokenConfig } from './auth/tokens.js';
-import { TaskService } from './automation/task.service.js';
+import { JobAnalysisService } from './automation/job-analysis.service.js';
+import { ExtensionService } from './extension/extension.service.js';
+import { SavedJobService } from './jobs/saved-job.service.js';
 import { ProfileService } from './profile/profile.service.js';
 import { ResumeService } from './resumes/resume.service.js';
-import { ReviewService } from './review/review.service.js';
 import { TelegramLinkService } from './telegram/telegram.service.js';
 
 const APP_VERSION = '0.1.0';
@@ -39,105 +52,270 @@ async function main(): Promise<void> {
 
   const dbConfigured = Boolean(env.MONGODB_URI);
   if (env.MONGODB_URI) {
-    await connectDatabase(env.MONGODB_URI);
-    logger.info({ event: 'db.connected' }, 'Connected to MongoDB');
-  } else {
-    logger.warn(
-      { event: 'db.not_configured' },
-      'MONGODB_URI is not set; auth and profile endpoints are disabled',
-    );
-  }
-
-  let phase1: Parameters<typeof createApp>[0]['phase1'];
-  if (env.MONGODB_URI && env.JWT_ACCESS_SECRET) {
-    const tokenConfig: TokenConfig = {
-      accessSecret: env.JWT_ACCESS_SECRET,
-      accessTtlSeconds: env.JWT_ACCESS_TTL_SECONDS,
-      refreshTtlSeconds: env.JWT_REFRESH_TTL_SECONDS,
-      secureCookies: env.NODE_ENV === 'production',
-    };
-
-    const userRepository = new MongooseUserRepository();
-    const refreshTokenRepository = new MongooseRefreshTokenRepository();
-    const profileRepository = new MongooseUserProfileRepository();
-    const passwordHasher = new BcryptPasswordHasher(env.BCRYPT_COST);
-
-    phase1 = {
-      authService: new AuthService({
-        userRepository,
-        refreshTokenRepository,
-        passwordHasher,
-        tokenConfig,
-        logger,
-      }),
-      profileService: new ProfileService(profileRepository, logger),
-      tokenConfig,
-      rateLimitWindowMs: env.AUTH_RATE_LIMIT_WINDOW_MS,
-      rateLimitMax: env.AUTH_RATE_LIMIT_MAX,
-    };
-  } else if (env.MONGODB_URI && !env.JWT_ACCESS_SECRET) {
-    logger.warn(
-      { event: 'auth.not_configured' },
-      'JWT_ACCESS_SECRET is not set; auth and profile endpoints are disabled',
-    );
-  }
-
-  let phase2: Parameters<typeof createApp>[0]['phase2'];
-  const storageConfigured = isB2Configured(env);
-  if (phase1 && env.B2_ENDPOINT && env.B2_BUCKET && env.B2_KEY_ID && env.B2_APPLICATION_KEY) {
-    const storageClient = new B2S3StorageClient({
-      endpoint: env.B2_ENDPOINT,
-      bucket: env.B2_BUCKET,
-      keyId: env.B2_KEY_ID,
-      applicationKey: env.B2_APPLICATION_KEY,
-      ...(env.B2_REGION ? { region: env.B2_REGION } : {}),
-    });
-    phase2 = {
-      resumeService: new ResumeService({
-        resumeRepository: new MongooseResumeRepository(),
-        storageClient,
-        logger,
-        uploadUrlTtlSeconds: env.RESUME_UPLOAD_URL_TTL_SECONDS,
-        downloadUrlTtlSeconds: env.RESUME_DOWNLOAD_URL_TTL_SECONDS,
-      }),
-    };
-  } else if (phase1 && !storageConfigured) {
-    logger.warn(
-      { event: 'storage.not_configured' },
-      'Backblaze B2 environment variables are incomplete; resume endpoints are disabled',
-    );
-  }
-
-  const phase7: Parameters<typeof createApp>[0]['phase7'] = phase1
-    ? {
-        reviewService: new ReviewService({
-          taskRepository: new MongooseAutomationTaskRepository(),
-          checkpointRepository: new MongooseTaskCheckpointRepository(),
-          auditRepository: new MongooseAuditEventRepository(),
-          logger,
-        }),
+    try {
+      await connectDatabase(env.MONGODB_URI);
+      logger.info({ event: 'db.connected' }, 'Connected to MongoDB');
+    } catch (error) {
+      logger.error(
+        {
+          event: 'db.connect_failed',
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+        },
+        'Failed to connect to MongoDB',
+      );
+      if (env.NODE_ENV === 'production') {
+        process.exit(1);
       }
+    }
+  } else {
+    logger.warn({ event: 'db.not_configured' }, 'MONGODB_URI is not set; DB checks disabled');
+  }
+
+  const jwtSecret = env.JWT_ACCESS_SECRET;
+  const phase1: Parameters<typeof createApp>[0]['phase1'] =
+    dbConfigured && jwtSecret
+      ? (() => {
+          const tokenConfig: TokenConfig = {
+            accessSecret: jwtSecret,
+            accessTtlSeconds: env.JWT_ACCESS_TTL_SECONDS,
+            refreshTtlSeconds: env.JWT_REFRESH_TTL_SECONDS,
+            secureCookies: env.NODE_ENV === 'production',
+          };
+          return {
+            authService: new AuthService({
+              userRepository: new MongooseUserRepository(),
+              refreshTokenRepository: new MongooseRefreshTokenRepository(),
+              passwordHasher: new BcryptPasswordHasher(env.BCRYPT_COST),
+              tokenConfig,
+              logger,
+            }),
+            profileService: new ProfileService(new MongooseUserProfileRepository(), logger),
+            tokenConfig,
+            rateLimitWindowMs: env.AUTH_RATE_LIMIT_WINDOW_MS,
+            rateLimitMax: env.AUTH_RATE_LIMIT_MAX,
+          };
+        })()
+      : undefined;
+
+  const storageConfigured = isB2Configured(env);
+  const phase2: Parameters<typeof createApp>[0]['phase2'] =
+    phase1 &&
+    storageConfigured &&
+    env.B2_ENDPOINT &&
+    env.B2_BUCKET &&
+    env.B2_KEY_ID &&
+    env.B2_APPLICATION_KEY
+      ? {
+          resumeService: new ResumeService({
+            resumeRepository: new MongooseResumeRepository(),
+            storageClient: new B2S3StorageClient({
+              endpoint: env.B2_ENDPOINT,
+              bucket: env.B2_BUCKET,
+              keyId: env.B2_KEY_ID,
+              applicationKey: env.B2_APPLICATION_KEY,
+              ...(env.B2_REGION ? { region: env.B2_REGION } : {}),
+            }),
+            logger,
+            uploadUrlTtlSeconds: env.RESUME_UPLOAD_URL_TTL_SECONDS,
+            downloadUrlTtlSeconds: env.RESUME_DOWNLOAD_URL_TTL_SECONDS,
+          }),
+        }
+      : undefined;
+
+  const jobAnalyzerList: NamedJobAnalyzer[] = [];
+  const outreachGeneratorList: NamedOutreachGenerator[] = [];
+  const analyzerTimeoutMs = Math.max(env.GEMINI_TIMEOUT_MS, 25_000);
+  const primaryGeminiModel = env.GEMINI_MODEL ?? 'gemini-2.5-flash';
+
+  // 1. Primary: Gemini (default gemini-2.5-flash)
+  if (env.GEMINI_API_KEY) {
+    jobAnalyzerList.push({
+      label: `gemini:${primaryGeminiModel}`,
+      analyzer: new GeminiJobAnalyzer({
+        apiKey: env.GEMINI_API_KEY,
+        model: primaryGeminiModel,
+        timeoutMs: analyzerTimeoutMs,
+      }),
+    });
+    outreachGeneratorList.push({
+      label: `gemini:${primaryGeminiModel}`,
+      generator: new GeminiOutreachGenerator({
+        apiKey: env.GEMINI_API_KEY,
+        model: primaryGeminiModel,
+        timeoutMs: analyzerTimeoutMs,
+      }),
+    });
+  }
+
+  // 2. Secondary: Groq (default openai/gpt-oss-120b)
+  if (env.GROQ_API_KEY) {
+    const groqAnalyzer = createGroqJobAnalyzer({
+      apiKey: env.GROQ_API_KEY,
+      ...(env.GROQ_MODEL ? { model: env.GROQ_MODEL } : {}),
+      timeoutMs: analyzerTimeoutMs,
+    });
+    jobAnalyzerList.push({ label: `groq:${groqAnalyzer.model}`, analyzer: groqAnalyzer });
+
+    const groqOutreach = createGroqOutreachGenerator({
+      apiKey: env.GROQ_API_KEY,
+      ...(env.GROQ_MODEL ? { model: env.GROQ_MODEL } : {}),
+      timeoutMs: analyzerTimeoutMs,
+    });
+    outreachGeneratorList.push({ label: `groq:${groqOutreach.model}`, generator: groqOutreach });
+  }
+
+  // 3. Last fallback(s): Gemini fallback models (e.g. gemini-2.5-flash-lite)
+  if (env.GEMINI_API_KEY) {
+    const fallbackModels = (env.GEMINI_FALLBACK_MODELS ?? '')
+      .split(',')
+      .map((m) => m.trim())
+      .filter((m) => m.length > 0 && m !== primaryGeminiModel);
+    for (const model of fallbackModels) {
+      jobAnalyzerList.push({
+        label: `gemini:${model}`,
+        analyzer: new GeminiJobAnalyzer({
+          apiKey: env.GEMINI_API_KEY,
+          model,
+          timeoutMs: analyzerTimeoutMs,
+        }),
+      });
+      outreachGeneratorList.push({
+        label: `gemini:${model}`,
+        generator: new GeminiOutreachGenerator({
+          apiKey: env.GEMINI_API_KEY,
+          model,
+          timeoutMs: analyzerTimeoutMs,
+        }),
+      });
+    }
+  }
+
+  // Optional extra fallback: OpenRouter (:free) if configured
+  if (env.OPENROUTER_API_KEY) {
+    const orAnalyzer = createOpenRouterJobAnalyzer({
+      apiKey: env.OPENROUTER_API_KEY,
+      ...(env.OPENROUTER_MODEL ? { model: env.OPENROUTER_MODEL } : {}),
+      timeoutMs: analyzerTimeoutMs,
+    });
+    jobAnalyzerList.push({ label: `openrouter:${orAnalyzer.model}`, analyzer: orAnalyzer });
+
+    const orOutreach = createOpenRouterOutreachGenerator({
+      apiKey: env.OPENROUTER_API_KEY,
+      ...(env.OPENROUTER_MODEL ? { model: env.OPENROUTER_MODEL } : {}),
+      timeoutMs: analyzerTimeoutMs,
+    });
+    outreachGeneratorList.push({ label: `openrouter:${orOutreach.model}`, generator: orOutreach });
+  }
+
+  const outreachGenerator =
+    outreachGeneratorList.length > 0
+      ? new FallbackOutreachGenerator({
+          generators: outreachGeneratorList,
+          onFallback: ({ failedLabel, category, detail, nextLabel }) => {
+            logger.warn(
+              {
+                failedLabel,
+                category,
+                ...(detail ? { detail } : {}),
+                nextLabel,
+                event: 'outreach.provider_fallback',
+              },
+              nextLabel
+                ? 'Outreach provider failed, falling back to next provider'
+                : 'Final outreach provider failed',
+            );
+          },
+        })
+      : undefined;
+
+  const tavilyClient = env.TAVILY_API_KEY
+    ? new TavilySearchClient({ apiKey: env.TAVILY_API_KEY })
     : undefined;
 
-  const queueProducer = env.REDIS_URL ? new BullMqTaskQueueProducer(env.REDIS_URL) : undefined;
-  const phase8: Parameters<typeof createApp>[0]['phase8'] = phase1
+  const jobAnalyzer =
+    jobAnalyzerList.length > 0
+      ? new FallbackJobAnalyzer({
+          analyzers: jobAnalyzerList,
+          ...(tavilyClient ? { webSearchClient: tavilyClient } : {}),
+          onFallback: ({ failedLabel, category, detail, nextLabel }) => {
+            logger.warn(
+              {
+                failedLabel,
+                category,
+                ...(detail ? { detail } : {}),
+                nextLabel,
+                event: 'job_analysis.provider_fallback',
+              },
+              nextLabel
+                ? 'Job analysis provider failed, falling back to next provider'
+                : 'Final job analysis provider failed',
+            );
+          },
+        })
+      : undefined;
+
+  logger.info(
+    {
+      event: 'job_analysis.configured',
+      tavilySearchEnabled: Boolean(tavilyClient),
+      providers: jobAnalyzerList.map((entry) => entry.label),
+    },
+    'AI job analysis providers configured',
+  );
+
+  const savedJobRepository = new MongooseSavedJobRepository();
+  const profileRepository = new MongooseUserProfileRepository();
+  const savedJobService = new SavedJobService({
+    savedJobRepository,
+    resumeRepository: new MongooseResumeRepository(),
+    profileRepository,
+    ...(outreachGenerator ? { outreachGenerator } : {}),
+    logger,
+  });
+
+  const jobAnalysisService = new JobAnalysisService({
+    ...(jobAnalyzer ? { jobAnalyzer } : {}),
+    jobAnalysisRepository: new MongooseJobAnalysisRepository(),
+    savedJobRepository,
+    resumeRepository: new MongooseResumeRepository(),
+    logger,
+  });
+
+  const telegram: Parameters<typeof createApp>[0]['telegram'] = phase1
     ? {
-        taskService: new TaskService({
-          taskRepository: new MongooseAutomationTaskRepository(),
-          resumeRepository: new MongooseResumeRepository(),
-          profileRepository: new MongooseUserProfileRepository(),
-          checkpointRepository: new MongooseTaskCheckpointRepository(),
-          eventRepository: new MongooseTaskEventRepository(),
-          ...(queueProducer ? { queueProducer } : {}),
-          logger,
-        }),
         telegramService: new TelegramLinkService({
           repository: new MongooseTelegramRepository(),
           logger,
           linkTtlSeconds: env.TELEGRAM_LINK_TTL_SECONDS,
         }),
-        ...(env.WORKER_SERVICE_TOKEN ? { workerServiceToken: env.WORKER_SERVICE_TOKEN } : {}),
+        jobAnalysisService,
         ...(env.TELEGRAM_SERVICE_TOKEN ? { telegramServiceToken: env.TELEGRAM_SERVICE_TOKEN } : {}),
+      }
+    : undefined;
+
+  const mappingService = env.GEMINI_API_KEY
+    ? new FieldMappingService({
+        provider: new GeminiAIProvider({
+          apiKey: env.GEMINI_API_KEY,
+          ...(env.GEMINI_MODEL ? { model: env.GEMINI_MODEL } : {}),
+          timeoutMs: env.GEMINI_TIMEOUT_MS,
+          maxRetries: env.GEMINI_MAX_RETRIES,
+        }),
+        logger,
+        confidenceThreshold: env.AI_MAPPING_CONFIDENCE_THRESHOLD,
+      })
+    : undefined;
+
+  const extension: Parameters<typeof createApp>[0]['extension'] = phase1
+    ? {
+        extensionService: new ExtensionService({
+          profileRepository: new MongooseUserProfileRepository(),
+          resumeRepository: new MongooseResumeRepository(),
+          ...(phase2 ? { resumeService: phase2.resumeService } : {}),
+          savedJobRepository,
+          ...(mappingService ? { mappingProvider: mappingService } : {}),
+          logger,
+        }),
       }
     : undefined;
 
@@ -150,8 +328,9 @@ async function main(): Promise<void> {
     getStorageStatus: () => (storageConfigured ? 'ok' : 'not_configured'),
     ...(phase1 ? { phase1 } : {}),
     ...(phase2 ? { phase2 } : {}),
-    ...(phase7 ? { phase7 } : {}),
-    ...(phase8 ? { phase8 } : {}),
+    ...(telegram ? { telegram } : {}),
+    ...(phase1 ? { savedJobs: { savedJobService, jobAnalysisService } } : {}),
+    ...(extension ? { extension } : {}),
   });
 
   const server = app.listen(env.PORT, () => {
@@ -169,9 +348,6 @@ async function main(): Promise<void> {
   const shutdown = (signal: NodeJS.Signals) => {
     logger.info({ signal }, 'Shutting down ApplyMate API');
     server.close(async () => {
-      if (queueProducer) {
-        await queueProducer.close();
-      }
       await disconnectDatabase();
       process.exit(0);
     });
