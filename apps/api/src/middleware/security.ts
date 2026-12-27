@@ -19,14 +19,17 @@ export function createCorsMiddleware(allowedOrigins: readonly string[]) {
     if (typeof originHeader === 'string' && originHeader.length > 0) {
       const lowerOrigin = originHeader.trim().toLowerCase();
       const normalized = normalizeOrigin(originHeader);
-      const isExtensionRoute = req.path.startsWith('/api/v1/extension');
+      const isExtensionRoute =
+        req.path.startsWith('/api/v1/extension') ||
+        req.path.startsWith('/api/v1/jobs') ||
+        req.path === '/api/v1/profile/field-registry';
       // Node URL().origin returns "null" for chrome-extension:// schemes, so check the raw header strictly.
       const isExtensionOrigin = /^chrome-extension:\/\/[a-p]{32}$/.test(lowerOrigin);
 
       if (isExtensionRoute && isExtensionOrigin) {
         // Bearer-authenticated Chrome Extension routes never use cookies or credentials.
         res.setHeader('access-control-allow-origin', lowerOrigin);
-        res.setHeader('access-control-allow-methods', 'GET,POST,OPTIONS');
+        res.setHeader('access-control-allow-methods', 'GET,POST,PATCH,OPTIONS');
         res.setHeader('access-control-allow-headers', 'Content-Type, Authorization');
         res.setHeader('vary', 'Origin');
       } else if (originSet.has(normalized)) {

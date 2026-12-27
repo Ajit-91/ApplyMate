@@ -1,10 +1,14 @@
 import { Router, type Request, type Response } from 'express';
 import {
   analyzeJobRequestSchema,
+  generateInterviewPrepRequestSchema,
   generateOutreachRequestSchema,
+  generateSalaryPrepRequestSchema,
+  generateStarPrepRequestSchema,
   saveAnalyzedJobRequestSchema,
   savedJobIdSchema,
   savedJobStatusSchema,
+  updateInterviewChecklistRequestSchema,
   updateSavedJobRequestSchema,
 } from '@applymate/validation';
 import type { AuthenticatedRequest } from '../auth/auth.middleware.js';
@@ -162,6 +166,130 @@ export function createSavedJobRouter(options: SavedJobRouterOptions): Router {
       return;
     }
     const job = await options.savedJobService.generateOutreach(
+      auth.userId,
+      idParsed.data,
+      parsed.data,
+    );
+    res.status(200).json({ job });
+  });
+
+  router.post('/:jobId/interview-prep/generate', async (req: Request, res: Response) => {
+    const auth = (req as AuthenticatedRequest).auth;
+    if (!auth) {
+      sendError(res, 401, 'UNAUTHORIZED', 'Authentication required.', getRequestId(req));
+      return;
+    }
+    const idParsed = savedJobIdSchema.safeParse(req.params.jobId);
+    if (!idParsed.success) {
+      sendError(res, 400, 'VALIDATION_ERROR', 'Invalid saved job ID.', getRequestId(req));
+      return;
+    }
+    const parsed = generateInterviewPrepRequestSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      sendError(
+        res,
+        400,
+        'VALIDATION_ERROR',
+        'Invalid interview prep request.',
+        getRequestId(req),
+        formatZodError(parsed.error),
+      );
+      return;
+    }
+    const job = await options.savedJobService.generateInterviewPrep(
+      auth.userId,
+      idParsed.data,
+      parsed.data,
+    );
+    res.status(200).json({ job });
+  });
+
+  router.patch('/:jobId/interview-prep/checklist', async (req: Request, res: Response) => {
+    const auth = (req as AuthenticatedRequest).auth;
+    if (!auth) {
+      sendError(res, 401, 'UNAUTHORIZED', 'Authentication required.', getRequestId(req));
+      return;
+    }
+    const idParsed = savedJobIdSchema.safeParse(req.params.jobId);
+    if (!idParsed.success) {
+      sendError(res, 400, 'VALIDATION_ERROR', 'Invalid saved job ID.', getRequestId(req));
+      return;
+    }
+    const parsed = updateInterviewChecklistRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      sendError(
+        res,
+        400,
+        'VALIDATION_ERROR',
+        'Invalid checklist update payload.',
+        getRequestId(req),
+        formatZodError(parsed.error),
+      );
+      return;
+    }
+    const job = await options.savedJobService.updateInterviewChecklist(
+      auth.userId,
+      idParsed.data,
+      parsed.data,
+    );
+    res.status(200).json({ job });
+  });
+
+  router.post('/:jobId/star-prep/generate', async (req: Request, res: Response) => {
+    const auth = (req as AuthenticatedRequest).auth;
+    if (!auth) {
+      sendError(res, 401, 'UNAUTHORIZED', 'Authentication required.', getRequestId(req));
+      return;
+    }
+    const idParsed = savedJobIdSchema.safeParse(req.params.jobId);
+    if (!idParsed.success) {
+      sendError(res, 400, 'VALIDATION_ERROR', 'Invalid saved job ID.', getRequestId(req));
+      return;
+    }
+    const parsed = generateStarPrepRequestSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      sendError(
+        res,
+        400,
+        'VALIDATION_ERROR',
+        parsed.error.issues[0]?.message ?? 'Invalid STAR prep request.',
+        getRequestId(req),
+        formatZodError(parsed.error),
+      );
+      return;
+    }
+    const job = await options.savedJobService.generateStarPrep(
+      auth.userId,
+      idParsed.data,
+      parsed.data,
+    );
+    res.status(200).json({ job });
+  });
+
+  router.post('/:jobId/salary-prep/generate', async (req: Request, res: Response) => {
+    const auth = (req as AuthenticatedRequest).auth;
+    if (!auth) {
+      sendError(res, 401, 'UNAUTHORIZED', 'Authentication required.', getRequestId(req));
+      return;
+    }
+    const idParsed = savedJobIdSchema.safeParse(req.params.jobId);
+    if (!idParsed.success) {
+      sendError(res, 400, 'VALIDATION_ERROR', 'Invalid saved job ID.', getRequestId(req));
+      return;
+    }
+    const parsed = generateSalaryPrepRequestSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      sendError(
+        res,
+        400,
+        'VALIDATION_ERROR',
+        'Invalid salary prep request.',
+        getRequestId(req),
+        formatZodError(parsed.error),
+      );
+      return;
+    }
+    const job = await options.savedJobService.generateSalaryPrep(
       auth.userId,
       idParsed.data,
       parsed.data,

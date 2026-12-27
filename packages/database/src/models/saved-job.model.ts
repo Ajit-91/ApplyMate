@@ -32,6 +32,167 @@ const savedJobOutreachSchema = new Schema<SavedJobOutreachSubdocument>(
   { _id: false },
 );
 
+export interface InterviewChecklistItemSubdocument {
+  id: string;
+  label: string;
+  completed: boolean;
+}
+
+const interviewChecklistItemSchema = new Schema<InterviewChecklistItemSubdocument>(
+  {
+    id: { type: String, required: true, maxlength: 64 },
+    label: { type: String, required: true, maxlength: 240 },
+    completed: { type: Boolean, required: true, default: false },
+  },
+  { _id: false },
+);
+
+export interface SavedJobInterviewPrepSubdocument {
+  companyName: string;
+  roleTitle: string;
+  likelyRounds: string[];
+  technicalTopics: string[];
+  commonQuestions: string[];
+  whyThisCompany: string[];
+  questionsToAsk: string[];
+  checklist: InterviewChecklistItemSubdocument[];
+  sources: Array<{ title: string; url: string; kind?: 'company' | 'platform' }>;
+  groundedWithSearch: boolean;
+  companySourcesFound: boolean;
+  provider: string;
+  model: string;
+  generatedAt: Date;
+}
+
+const savedJobInterviewPrepSourceSchema = new Schema(
+  {
+    title: { type: String, required: true, maxlength: 200 },
+    url: { type: String, required: true, maxlength: 2000 },
+    kind: { type: String, enum: ['company', 'platform'], required: false },
+  },
+  { _id: false },
+);
+
+const savedJobInterviewPrepSchema = new Schema<SavedJobInterviewPrepSubdocument>(
+  {
+    companyName: { type: String, required: true, maxlength: 160 },
+    roleTitle: { type: String, required: true, maxlength: 200 },
+    likelyRounds: { type: [String], default: [] },
+    technicalTopics: { type: [String], default: [] },
+    commonQuestions: { type: [String], default: [] },
+    whyThisCompany: { type: [String], default: [] },
+    questionsToAsk: { type: [String], default: [] },
+    checklist: { type: [interviewChecklistItemSchema], default: [] },
+    sources: { type: [savedJobInterviewPrepSourceSchema], default: [] },
+    groundedWithSearch: { type: Boolean, required: true, default: false },
+    companySourcesFound: { type: Boolean, required: true, default: false },
+    provider: { type: String, required: true, maxlength: 60 },
+    model: { type: String, required: true, maxlength: 100 },
+    generatedAt: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
+export interface StarHighlightItemSubdocument {
+  kind: 'experience' | 'project';
+  title: string;
+  whyRelevant: string;
+}
+
+const starHighlightItemSchema = new Schema<StarHighlightItemSubdocument>(
+  {
+    kind: { type: String, enum: ['experience', 'project'], required: true },
+    title: { type: String, required: true, maxlength: 160 },
+    whyRelevant: { type: String, required: true, maxlength: 350 },
+  },
+  { _id: false },
+);
+
+export interface StarStoryItemSubdocument {
+  title: string;
+  sourceFacts: string;
+  situation: string;
+  task: string;
+  action: string;
+  result: string;
+}
+
+const starStoryItemSchema = new Schema<StarStoryItemSubdocument>(
+  {
+    title: { type: String, required: true, maxlength: 160 },
+    sourceFacts: { type: String, required: true, maxlength: 500 },
+    situation: { type: String, required: true, maxlength: 400 },
+    task: { type: String, required: true, maxlength: 400 },
+    action: { type: String, required: true, maxlength: 600 },
+    result: { type: String, required: true, maxlength: 400 },
+  },
+  { _id: false },
+);
+
+export interface SavedJobStarPrepSubdocument {
+  companyName: string;
+  roleTitle: string;
+  matchingStrengths: string[];
+  topHighlights: StarHighlightItemSubdocument[];
+  gapsToRevise: string[];
+  starStories: StarStoryItemSubdocument[];
+  usedProfileSections: string[];
+  provider: string;
+  model: string;
+  generatedAt: Date;
+}
+
+const savedJobStarPrepSchema = new Schema<SavedJobStarPrepSubdocument>(
+  {
+    companyName: { type: String, required: true, maxlength: 160 },
+    roleTitle: { type: String, required: true, maxlength: 200 },
+    matchingStrengths: { type: [String], default: [] },
+    topHighlights: { type: [starHighlightItemSchema], default: [] },
+    gapsToRevise: { type: [String], default: [] },
+    starStories: { type: [starStoryItemSchema], default: [] },
+    usedProfileSections: { type: [String], default: [] },
+    provider: { type: String, required: true, maxlength: 60 },
+    model: { type: String, required: true, maxlength: 100 },
+    generatedAt: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
+export interface SavedJobSalaryPrepSubdocument {
+  companyName: string;
+  roleTitle: string;
+  locationHint?: string;
+  compensationRange: string;
+  breakdownNotes: string[];
+  negotiationPoints: string[];
+  disclaimer: string;
+  sources: Array<{ title: string; url: string; kind?: 'company' | 'platform' }>;
+  groundedWithSearch: boolean;
+  companySourcesFound: boolean;
+  provider: string;
+  model: string;
+  generatedAt: Date;
+}
+
+const savedJobSalaryPrepSchema = new Schema<SavedJobSalaryPrepSubdocument>(
+  {
+    companyName: { type: String, required: true, maxlength: 160 },
+    roleTitle: { type: String, required: true, maxlength: 200 },
+    locationHint: { type: String, required: false, maxlength: 120 },
+    compensationRange: { type: String, required: true, maxlength: 300 },
+    breakdownNotes: { type: [String], default: [] },
+    negotiationPoints: { type: [String], default: [] },
+    disclaimer: { type: String, required: true, maxlength: 400 },
+    sources: { type: [savedJobInterviewPrepSourceSchema], default: [] },
+    groundedWithSearch: { type: Boolean, required: true, default: false },
+    companySourcesFound: { type: Boolean, required: true, default: false },
+    provider: { type: String, required: true, maxlength: 60 },
+    model: { type: String, required: true, maxlength: 100 },
+    generatedAt: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
 export interface SavedJobDocument {
   _id: Types.ObjectId;
   userId: Types.ObjectId;
@@ -43,6 +204,9 @@ export interface SavedJobDocument {
   jobDescription?: string | null;
   jobAnalysis?: JobAnalysisSubdocument | null;
   outreach?: SavedJobOutreachSubdocument | null;
+  interviewPrep?: SavedJobInterviewPrepSubdocument | null;
+  starPrep?: SavedJobStarPrepSubdocument | null;
+  salaryPrep?: SavedJobSalaryPrepSubdocument | null;
   appliedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -93,6 +257,18 @@ const savedJobSchema = new Schema<SavedJobDocument>(
     },
     outreach: {
       type: savedJobOutreachSchema,
+      default: null,
+    },
+    interviewPrep: {
+      type: savedJobInterviewPrepSchema,
+      default: null,
+    },
+    starPrep: {
+      type: savedJobStarPrepSchema,
+      default: null,
+    },
+    salaryPrep: {
+      type: savedJobSalaryPrepSchema,
       default: null,
     },
     appliedAt: {

@@ -1,17 +1,32 @@
 import {
+  FallbackInterviewPrepGenerator,
   FallbackJobAnalyzer,
   FallbackOutreachGenerator,
+  FallbackSalaryPrepGenerator,
+  FallbackStarPrepGenerator,
   FieldMappingService,
   GeminiAIProvider,
+  GeminiInterviewPrepGenerator,
   GeminiJobAnalyzer,
   GeminiOutreachGenerator,
+  GeminiSalaryPrepGenerator,
+  GeminiStarPrepGenerator,
   TavilySearchClient,
+  createGroqInterviewPrepGenerator,
   createGroqJobAnalyzer,
   createGroqOutreachGenerator,
+  createGroqSalaryPrepGenerator,
+  createGroqStarPrepGenerator,
+  createOpenRouterInterviewPrepGenerator,
   createOpenRouterJobAnalyzer,
   createOpenRouterOutreachGenerator,
+  createOpenRouterSalaryPrepGenerator,
+  createOpenRouterStarPrepGenerator,
+  type NamedInterviewPrepGenerator,
   type NamedJobAnalyzer,
   type NamedOutreachGenerator,
+  type NamedSalaryPrepGenerator,
+  type NamedStarPrepGenerator,
 } from '@applymate/ai-provider';
 import {
   MongooseJobAnalysisRepository,
@@ -124,6 +139,9 @@ async function main(): Promise<void> {
 
   const jobAnalyzerList: NamedJobAnalyzer[] = [];
   const outreachGeneratorList: NamedOutreachGenerator[] = [];
+  const interviewPrepGeneratorList: NamedInterviewPrepGenerator[] = [];
+  const starPrepGeneratorList: NamedStarPrepGenerator[] = [];
+  const salaryPrepGeneratorList: NamedSalaryPrepGenerator[] = [];
   const analyzerTimeoutMs = Math.max(env.GEMINI_TIMEOUT_MS, 25_000);
   const primaryGeminiModel = env.GEMINI_MODEL ?? 'gemini-2.5-flash';
 
@@ -140,6 +158,30 @@ async function main(): Promise<void> {
     outreachGeneratorList.push({
       label: `gemini:${primaryGeminiModel}`,
       generator: new GeminiOutreachGenerator({
+        apiKey: env.GEMINI_API_KEY,
+        model: primaryGeminiModel,
+        timeoutMs: analyzerTimeoutMs,
+      }),
+    });
+    interviewPrepGeneratorList.push({
+      label: `gemini:${primaryGeminiModel}`,
+      generator: new GeminiInterviewPrepGenerator({
+        apiKey: env.GEMINI_API_KEY,
+        model: primaryGeminiModel,
+        timeoutMs: analyzerTimeoutMs,
+      }),
+    });
+    starPrepGeneratorList.push({
+      label: `gemini:${primaryGeminiModel}`,
+      generator: new GeminiStarPrepGenerator({
+        apiKey: env.GEMINI_API_KEY,
+        model: primaryGeminiModel,
+        timeoutMs: analyzerTimeoutMs,
+      }),
+    });
+    salaryPrepGeneratorList.push({
+      label: `gemini:${primaryGeminiModel}`,
+      generator: new GeminiSalaryPrepGenerator({
         apiKey: env.GEMINI_API_KEY,
         model: primaryGeminiModel,
         timeoutMs: analyzerTimeoutMs,
@@ -162,6 +204,36 @@ async function main(): Promise<void> {
       timeoutMs: analyzerTimeoutMs,
     });
     outreachGeneratorList.push({ label: `groq:${groqOutreach.model}`, generator: groqOutreach });
+
+    const groqInterviewPrep = createGroqInterviewPrepGenerator({
+      apiKey: env.GROQ_API_KEY,
+      ...(env.GROQ_MODEL ? { model: env.GROQ_MODEL } : {}),
+      timeoutMs: analyzerTimeoutMs,
+    });
+    interviewPrepGeneratorList.push({
+      label: `groq:${groqInterviewPrep.model}`,
+      generator: groqInterviewPrep,
+    });
+
+    const groqStarPrep = createGroqStarPrepGenerator({
+      apiKey: env.GROQ_API_KEY,
+      ...(env.GROQ_MODEL ? { model: env.GROQ_MODEL } : {}),
+      timeoutMs: analyzerTimeoutMs,
+    });
+    starPrepGeneratorList.push({
+      label: `groq:${groqStarPrep.model}`,
+      generator: groqStarPrep,
+    });
+
+    const groqSalaryPrep = createGroqSalaryPrepGenerator({
+      apiKey: env.GROQ_API_KEY,
+      ...(env.GROQ_MODEL ? { model: env.GROQ_MODEL } : {}),
+      timeoutMs: analyzerTimeoutMs,
+    });
+    salaryPrepGeneratorList.push({
+      label: `groq:${groqSalaryPrep.model}`,
+      generator: groqSalaryPrep,
+    });
   }
 
   // 3. Last fallback(s): Gemini fallback models (e.g. gemini-2.5-flash-lite)
@@ -187,6 +259,30 @@ async function main(): Promise<void> {
           timeoutMs: analyzerTimeoutMs,
         }),
       });
+      interviewPrepGeneratorList.push({
+        label: `gemini:${model}`,
+        generator: new GeminiInterviewPrepGenerator({
+          apiKey: env.GEMINI_API_KEY,
+          model,
+          timeoutMs: analyzerTimeoutMs,
+        }),
+      });
+      starPrepGeneratorList.push({
+        label: `gemini:${model}`,
+        generator: new GeminiStarPrepGenerator({
+          apiKey: env.GEMINI_API_KEY,
+          model,
+          timeoutMs: analyzerTimeoutMs,
+        }),
+      });
+      salaryPrepGeneratorList.push({
+        label: `gemini:${model}`,
+        generator: new GeminiSalaryPrepGenerator({
+          apiKey: env.GEMINI_API_KEY,
+          model,
+          timeoutMs: analyzerTimeoutMs,
+        }),
+      });
     }
   }
 
@@ -205,6 +301,36 @@ async function main(): Promise<void> {
       timeoutMs: analyzerTimeoutMs,
     });
     outreachGeneratorList.push({ label: `openrouter:${orOutreach.model}`, generator: orOutreach });
+
+    const orInterviewPrep = createOpenRouterInterviewPrepGenerator({
+      apiKey: env.OPENROUTER_API_KEY,
+      ...(env.OPENROUTER_MODEL ? { model: env.OPENROUTER_MODEL } : {}),
+      timeoutMs: analyzerTimeoutMs,
+    });
+    interviewPrepGeneratorList.push({
+      label: `openrouter:${orInterviewPrep.model}`,
+      generator: orInterviewPrep,
+    });
+
+    const orStarPrep = createOpenRouterStarPrepGenerator({
+      apiKey: env.OPENROUTER_API_KEY,
+      ...(env.OPENROUTER_MODEL ? { model: env.OPENROUTER_MODEL } : {}),
+      timeoutMs: analyzerTimeoutMs,
+    });
+    starPrepGeneratorList.push({
+      label: `openrouter:${orStarPrep.model}`,
+      generator: orStarPrep,
+    });
+
+    const orSalaryPrep = createOpenRouterSalaryPrepGenerator({
+      apiKey: env.OPENROUTER_API_KEY,
+      ...(env.OPENROUTER_MODEL ? { model: env.OPENROUTER_MODEL } : {}),
+      timeoutMs: analyzerTimeoutMs,
+    });
+    salaryPrepGeneratorList.push({
+      label: `openrouter:${orSalaryPrep.model}`,
+      generator: orSalaryPrep,
+    });
   }
 
   const outreachGenerator =
@@ -231,6 +357,28 @@ async function main(): Promise<void> {
   const tavilyClient = env.TAVILY_API_KEY
     ? new TavilySearchClient({ apiKey: env.TAVILY_API_KEY })
     : undefined;
+
+  const interviewPrepGenerator =
+    interviewPrepGeneratorList.length > 0
+      ? new FallbackInterviewPrepGenerator({
+          generators: interviewPrepGeneratorList,
+          ...(tavilyClient ? { webSearchClient: tavilyClient } : {}),
+          onFallback: ({ failedLabel, category, detail, nextLabel }) => {
+            logger.warn(
+              {
+                failedLabel,
+                category,
+                ...(detail ? { detail } : {}),
+                nextLabel,
+                event: 'interview_prep.provider_fallback',
+              },
+              nextLabel
+                ? 'Interview prep provider failed, falling back to next provider'
+                : 'Final interview prep provider failed',
+            );
+          },
+        })
+      : undefined;
 
   const jobAnalyzer =
     jobAnalyzerList.length > 0
@@ -265,11 +413,57 @@ async function main(): Promise<void> {
 
   const savedJobRepository = new MongooseSavedJobRepository();
   const profileRepository = new MongooseUserProfileRepository();
+  const starPrepGenerator =
+    starPrepGeneratorList.length > 0
+      ? new FallbackStarPrepGenerator({
+          generators: starPrepGeneratorList,
+          onFallback: ({ failedLabel, category, detail, nextLabel }) => {
+            logger.warn(
+              {
+                failedLabel,
+                category,
+                ...(detail ? { detail } : {}),
+                nextLabel,
+                event: 'star_prep.provider_fallback',
+              },
+              nextLabel
+                ? 'STAR prep provider failed, falling back to next provider'
+                : 'Final STAR prep provider failed',
+            );
+          },
+        })
+      : undefined;
+
+  const salaryPrepGenerator =
+    salaryPrepGeneratorList.length > 0
+      ? new FallbackSalaryPrepGenerator({
+          generators: salaryPrepGeneratorList,
+          ...(tavilyClient ? { webSearchClient: tavilyClient } : {}),
+          onFallback: ({ failedLabel, category, detail, nextLabel }) => {
+            logger.warn(
+              {
+                failedLabel,
+                category,
+                ...(detail ? { detail } : {}),
+                nextLabel,
+                event: 'salary_prep.provider_fallback',
+              },
+              nextLabel
+                ? 'Salary prep provider failed, falling back to next provider'
+                : 'Final salary prep provider failed',
+            );
+          },
+        })
+      : undefined;
+
   const savedJobService = new SavedJobService({
     savedJobRepository,
     resumeRepository: new MongooseResumeRepository(),
     profileRepository,
     ...(outreachGenerator ? { outreachGenerator } : {}),
+    ...(interviewPrepGenerator ? { interviewPrepGenerator } : {}),
+    ...(starPrepGenerator ? { starPrepGenerator } : {}),
+    ...(salaryPrepGenerator ? { salaryPrepGenerator } : {}),
     logger,
   });
 

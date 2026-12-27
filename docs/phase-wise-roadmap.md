@@ -53,7 +53,7 @@ Status values: `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED`, `DONE`, `APPROVED`.
 
 ## Planned Future Phases
 
-### Phase 10 — Interview Brief & Prep Pack (`NOT_STARTED`)
+### Phase 10 — Interview Brief & Prep Pack (`APPROVED`)
 Scope (triggered on saved jobs with status `INTERVIEWING`):
 - **Generate Interview Prep** button on `/jobs/:jobId` (persisted in `saved_jobs.interviewPrep`).
 - Tavily searches `<company> <role> interview questions experience glassdoor` (plus LeetCode/AmbitionBox snippets), reusing the Gemini → Groq → Flash-Lite fallback chain.
@@ -71,7 +71,7 @@ Acceptance:
 Tests: Tavily query/filtering tests, schema validation, API ownership (User A vs User B), UI rendering & persistence tests.
 Stop for approval.
 
-### Phase 11 — Profile-to-JD Gap & STAR Story Mapper (`NOT_STARTED`)
+### Phase 11 — Profile-to-JD Gap & STAR Story Mapper (`APPROVED`)
 Scope:
 - Explicit opt-in toggle/button on `/jobs/:jobId` (status `INTERVIEWING`) before sending any profile context to AI.
 - Compares non-sensitive profile fields only (`skills`, `experience`, `projects` — never email, phone, DOB, gender, or salary) against the job description/analysis.
@@ -83,7 +83,7 @@ Acceptance:
 Tests: allowlist sanitizer test, schema validation, ownership test, UI opt-in test.
 Stop for approval.
 
-### Phase 12 — Salary & Offer Prep Card (`NOT_STARTED`)
+### Phase 12 — Salary & Offer Prep Card (`DONE`)
 Scope:
 - Triggered on `/jobs/:jobId` when status is `INTERVIEWING` (or offer prep).
 - Tavily searches `<company> <role> salary levels.fyi ambitionbox glassdoor` to compile public compensation ranges and negotiation talking points.
@@ -129,9 +129,9 @@ Stop for approval.
 
 ## Roadmap status
 - **Phases 0–9 (including Extension, AI Job Analysis, Recruiter Outreach Generator, and codebase cleanup):** `DONE` / `APPROVED`.
-- **Phase 10 — Interview Brief & Prep Pack:** `NOT_STARTED`
-- **Phase 11 — Profile-to-JD Gap & STAR Story Mapper:** `NOT_STARTED`
-- **Phase 12 — Salary & Offer Prep Card:** `NOT_STARTED`
+- **Phase 10 — Interview Brief & Prep Pack:** `APPROVED`
+- **Phase 11 — Profile-to-JD Gap & STAR Story Mapper:** `APPROVED`
+- **Phase 12 — Salary & Offer Prep Card:** `DONE` (awaiting user approval before Phase 13)
 - **Phase 13 — Telegram Interview Reminders:** `NOT_STARTED`
 - **Phase 14 — Job discovery (deferred):** `NOT_STARTED`
 - **Phase 15 — Production hardening:** `NOT_STARTED`

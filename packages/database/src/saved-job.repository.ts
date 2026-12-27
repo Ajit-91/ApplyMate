@@ -1,9 +1,12 @@
 import type {
+  InterviewPrepPack,
   JobAnalysis,
+  SalaryOfferPrepPack,
   SavedJobOutreach,
   SavedJobSource,
   SavedJobStatus,
   SavedJobSummary,
+  StarGapPrepPack,
 } from '@applymate/shared-types';
 import { Types } from 'mongoose';
 import {
@@ -11,7 +14,13 @@ import {
   toJobAnalysisSubdocument,
   type JobAnalysisSubdocument,
 } from './models/job-analysis.model.js';
-import { SavedJobModel, type SavedJobOutreachSubdocument } from './models/saved-job.model.js';
+import {
+  SavedJobModel,
+  type SavedJobInterviewPrepSubdocument,
+  type SavedJobOutreachSubdocument,
+  type SavedJobSalaryPrepSubdocument,
+  type SavedJobStarPrepSubdocument,
+} from './models/saved-job.model.js';
 
 export interface CreateSavedJobInput {
   userId: string;
@@ -31,6 +40,9 @@ export interface UpdateSavedJobInput {
   jobDescription?: string | null;
   selectedResumeId?: string | null;
   outreach?: SavedJobOutreach | null;
+  interviewPrep?: InterviewPrepPack | null;
+  starPrep?: StarGapPrepPack | null;
+  salaryPrep?: SalaryOfferPrepPack | null;
   appliedAt?: Date | null;
 }
 
@@ -64,6 +76,84 @@ function toOutreach(sub: SavedJobOutreachSubdocument): SavedJobOutreach {
   };
 }
 
+function toInterviewPrep(sub: SavedJobInterviewPrepSubdocument): InterviewPrepPack {
+  return {
+    companyName: sub.companyName,
+    roleTitle: sub.roleTitle,
+    likelyRounds: [...(sub.likelyRounds ?? [])],
+    technicalTopics: [...(sub.technicalTopics ?? [])],
+    commonQuestions: [...(sub.commonQuestions ?? [])],
+    whyThisCompany: [...(sub.whyThisCompany ?? [])],
+    questionsToAsk: [...(sub.questionsToAsk ?? [])],
+    checklist: (sub.checklist ?? []).map((item) => ({
+      id: item.id,
+      label: item.label,
+      completed: Boolean(item.completed),
+    })),
+    sources: (sub.sources ?? []).map((s) => ({
+      title: s.title,
+      url: s.url,
+      ...(s.kind ? { kind: s.kind } : {}),
+    })),
+    groundedWithSearch: Boolean(sub.groundedWithSearch),
+    companySourcesFound: Boolean(sub.companySourcesFound),
+    provider: sub.provider,
+    model: sub.model,
+    generatedAt:
+      sub.generatedAt instanceof Date ? sub.generatedAt.toISOString() : String(sub.generatedAt),
+  };
+}
+
+function toStarPrep(sub: SavedJobStarPrepSubdocument): StarGapPrepPack {
+  return {
+    companyName: sub.companyName,
+    roleTitle: sub.roleTitle,
+    matchingStrengths: [...(sub.matchingStrengths ?? [])],
+    topHighlights: (sub.topHighlights ?? []).map((h) => ({
+      kind: h.kind,
+      title: h.title,
+      whyRelevant: h.whyRelevant,
+    })),
+    gapsToRevise: [...(sub.gapsToRevise ?? [])],
+    starStories: (sub.starStories ?? []).map((s) => ({
+      title: s.title,
+      sourceFacts: s.sourceFacts,
+      situation: s.situation,
+      task: s.task,
+      action: s.action,
+      result: s.result,
+    })),
+    usedProfileSections: [...(sub.usedProfileSections ?? [])],
+    provider: sub.provider,
+    model: sub.model,
+    generatedAt:
+      sub.generatedAt instanceof Date ? sub.generatedAt.toISOString() : String(sub.generatedAt),
+  };
+}
+
+function toSalaryPrep(sub: SavedJobSalaryPrepSubdocument): SalaryOfferPrepPack {
+  return {
+    companyName: sub.companyName,
+    roleTitle: sub.roleTitle,
+    ...(sub.locationHint ? { locationHint: sub.locationHint } : {}),
+    compensationRange: sub.compensationRange,
+    breakdownNotes: [...(sub.breakdownNotes ?? [])],
+    negotiationPoints: [...(sub.negotiationPoints ?? [])],
+    disclaimer: sub.disclaimer,
+    sources: (sub.sources ?? []).map((s) => ({
+      title: s.title,
+      url: s.url,
+      ...(s.kind ? { kind: s.kind } : {}),
+    })),
+    groundedWithSearch: Boolean(sub.groundedWithSearch),
+    companySourcesFound: Boolean(sub.companySourcesFound),
+    provider: sub.provider,
+    model: sub.model,
+    generatedAt:
+      sub.generatedAt instanceof Date ? sub.generatedAt.toISOString() : String(sub.generatedAt),
+  };
+}
+
 function toSavedJobSummary(doc: {
   _id: Types.ObjectId;
   applicationUrl: string;
@@ -74,6 +164,9 @@ function toSavedJobSummary(doc: {
   jobDescription?: string | null;
   jobAnalysis?: JobAnalysisSubdocument | null;
   outreach?: SavedJobOutreachSubdocument | null;
+  interviewPrep?: SavedJobInterviewPrepSubdocument | null;
+  starPrep?: SavedJobStarPrepSubdocument | null;
+  salaryPrep?: SavedJobSalaryPrepSubdocument | null;
   appliedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -88,6 +181,9 @@ function toSavedJobSummary(doc: {
     ...(doc.jobDescription !== undefined ? { jobDescription: doc.jobDescription } : {}),
     ...(doc.jobAnalysis ? { jobAnalysis: toJobAnalysis(doc.jobAnalysis) } : {}),
     ...(doc.outreach ? { outreach: toOutreach(doc.outreach) } : {}),
+    ...(doc.interviewPrep ? { interviewPrep: toInterviewPrep(doc.interviewPrep) } : {}),
+    ...(doc.starPrep ? { starPrep: toStarPrep(doc.starPrep) } : {}),
+    ...(doc.salaryPrep ? { salaryPrep: toSalaryPrep(doc.salaryPrep) } : {}),
     appliedAt: doc.appliedAt ? doc.appliedAt.toISOString() : null,
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
@@ -106,6 +202,9 @@ export class MongooseSavedJobRepository implements SavedJobRepository {
       jobDescription: input.jobDescription ?? null,
       jobAnalysis: input.jobAnalysis ? toJobAnalysisSubdocument(input.jobAnalysis) : null,
       outreach: null,
+      interviewPrep: null,
+      starPrep: null,
+      salaryPrep: null,
       appliedAt: input.appliedAt ?? null,
     });
     return toSavedJobSummary(created);
@@ -185,6 +284,63 @@ export class MongooseSavedJobRepository implements SavedJobRepository {
             provider: input.outreach.provider,
             model: input.outreach.model,
             generatedAt: new Date(input.outreach.generatedAt),
+          }
+        : null;
+    }
+    if (input.interviewPrep !== undefined) {
+      update.interviewPrep = input.interviewPrep
+        ? {
+            companyName: input.interviewPrep.companyName,
+            roleTitle: input.interviewPrep.roleTitle,
+            likelyRounds: input.interviewPrep.likelyRounds,
+            technicalTopics: input.interviewPrep.technicalTopics,
+            commonQuestions: input.interviewPrep.commonQuestions,
+            whyThisCompany: input.interviewPrep.whyThisCompany,
+            questionsToAsk: input.interviewPrep.questionsToAsk,
+            checklist: input.interviewPrep.checklist,
+            sources: input.interviewPrep.sources,
+            groundedWithSearch: input.interviewPrep.groundedWithSearch,
+            companySourcesFound: input.interviewPrep.companySourcesFound,
+            provider: input.interviewPrep.provider,
+            model: input.interviewPrep.model,
+            generatedAt: new Date(input.interviewPrep.generatedAt),
+          }
+        : null;
+    }
+    if (input.starPrep !== undefined) {
+      update.starPrep = input.starPrep
+        ? {
+            companyName: input.starPrep.companyName,
+            roleTitle: input.starPrep.roleTitle,
+            matchingStrengths: input.starPrep.matchingStrengths,
+            topHighlights: input.starPrep.topHighlights,
+            gapsToRevise: input.starPrep.gapsToRevise,
+            starStories: input.starPrep.starStories,
+            usedProfileSections: input.starPrep.usedProfileSections,
+            provider: input.starPrep.provider,
+            model: input.starPrep.model,
+            generatedAt: new Date(input.starPrep.generatedAt),
+          }
+        : null;
+    }
+    if (input.salaryPrep !== undefined) {
+      update.salaryPrep = input.salaryPrep
+        ? {
+            companyName: input.salaryPrep.companyName,
+            roleTitle: input.salaryPrep.roleTitle,
+            ...(input.salaryPrep.locationHint
+              ? { locationHint: input.salaryPrep.locationHint }
+              : {}),
+            compensationRange: input.salaryPrep.compensationRange,
+            breakdownNotes: input.salaryPrep.breakdownNotes,
+            negotiationPoints: input.salaryPrep.negotiationPoints,
+            disclaimer: input.salaryPrep.disclaimer,
+            sources: input.salaryPrep.sources,
+            groundedWithSearch: input.salaryPrep.groundedWithSearch,
+            companySourcesFound: input.salaryPrep.companySourcesFound,
+            provider: input.salaryPrep.provider,
+            model: input.salaryPrep.model,
+            generatedAt: new Date(input.salaryPrep.generatedAt),
           }
         : null;
     }

@@ -811,3 +811,108 @@ export const outreachModelOutputSchema = z
     emailBody: z.string().trim().min(1).max(2500).optional(),
   })
   .strict();
+
+// ---- Phase 10: Interview Brief & Prep Pack schemas ----
+
+export const generateInterviewPrepRequestSchema = z
+  .object({
+    companyName: z.string().trim().min(1).max(160).optional(),
+    roleTitle: z.string().trim().min(1).max(200).optional(),
+    jobDescription: z.string().trim().max(4000).optional(),
+  })
+  .strict();
+
+export type GenerateInterviewPrepRequest = z.infer<typeof generateInterviewPrepRequestSchema>;
+
+export const updateInterviewChecklistRequestSchema = z
+  .object({
+    items: z
+      .array(
+        z
+          .object({
+            id: z.string().trim().min(1).max(64),
+            completed: z.boolean(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(40),
+  })
+  .strict();
+
+export type UpdateInterviewChecklistRequest = z.infer<typeof updateInterviewChecklistRequestSchema>;
+
+export const interviewPrepModelOutputSchema = z
+  .object({
+    likelyRounds: z.array(z.string().trim().min(1).max(240)).min(1).max(8),
+    technicalTopics: z.array(z.string().trim().min(1).max(200)).min(1).max(12),
+    commonQuestions: z.array(z.string().trim().min(1).max(300)).min(1).max(12),
+    whyThisCompany: z.array(z.string().trim().min(1).max(300)).min(1).max(8),
+    questionsToAsk: z.array(z.string().trim().min(1).max(260)).min(1).max(8),
+  })
+  .strict();
+
+// ---- Phase 11: Profile-to-JD Gap & STAR Story Mapper schemas ----
+
+export const generateStarPrepRequestSchema = z
+  .object({
+    confirmOptIn: z.literal(true, {
+      message:
+        'Explicit opt-in confirmation is required before sharing non-sensitive skills, experience, and projects with AI.',
+    }),
+    companyName: z.string().trim().min(1).max(160).optional(),
+    roleTitle: z.string().trim().min(1).max(200).optional(),
+    jobDescription: z.string().trim().max(4000).optional(),
+  })
+  .strict();
+
+export type GenerateStarPrepRequest = z.infer<typeof generateStarPrepRequestSchema>;
+
+export const starHighlightItemSchema = z
+  .object({
+    kind: z.enum(['experience', 'project']),
+    title: z.string().trim().min(1).max(160),
+    whyRelevant: z.string().trim().min(1).max(350),
+  })
+  .strict();
+
+export const starStoryItemSchema = z
+  .object({
+    title: z.string().trim().min(1).max(160),
+    sourceFacts: z.string().trim().min(1).max(500),
+    situation: z.string().trim().min(1).max(400),
+    task: z.string().trim().min(1).max(400),
+    action: z.string().trim().min(1).max(600),
+    result: z.string().trim().min(1).max(400),
+  })
+  .strict();
+
+export const starPrepModelOutputSchema = z
+  .object({
+    matchingStrengths: z.array(z.string().trim().min(1).max(300)).min(1).max(8),
+    topHighlights: z.array(starHighlightItemSchema).min(1).max(4),
+    gapsToRevise: z.array(z.string().trim().min(1).max(300)).max(8),
+    starStories: z.array(starStoryItemSchema).min(1).max(5),
+  })
+  .strict();
+
+// ---- Phase 12: Salary & Offer Prep Card schemas ----
+
+export const generateSalaryPrepRequestSchema = z
+  .object({
+    companyName: z.string().trim().min(1).max(160).optional(),
+    roleTitle: z.string().trim().min(1).max(200).optional(),
+    locationHint: z.string().trim().min(1).max(120).optional(),
+  })
+  .strict();
+
+export type GenerateSalaryPrepRequest = z.infer<typeof generateSalaryPrepRequestSchema>;
+
+export const salaryPrepModelOutputSchema = z
+  .object({
+    compensationRange: z.string().trim().min(1).max(300),
+    breakdownNotes: z.array(z.string().trim().min(1).max(280)).min(1).max(8),
+    negotiationPoints: z.array(z.string().trim().min(1).max(300)).min(1).max(8),
+    disclaimer: z.string().trim().min(1).max(400),
+  })
+  .strict();

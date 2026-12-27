@@ -17,8 +17,38 @@ export interface JobWebContext {
   searchProvider: string;
 }
 
+export interface InterviewSearchInput {
+  companyName: string;
+  roleTitle: string;
+  applicationUrl: string;
+}
+
+export interface InterviewWebContext {
+  companyName: string;
+  snippets: WebSearchSnippet[];
+  sources: JobAnalysisSource[];
+  companySourcesFound: boolean;
+  searchProvider: string;
+}
+
+export interface SalarySearchInput {
+  companyName: string;
+  roleTitle: string;
+  locationHint?: string;
+}
+
+export interface SalaryWebContext {
+  companyName: string;
+  snippets: WebSearchSnippet[];
+  sources: JobAnalysisSource[];
+  companySourcesFound: boolean;
+  searchProvider: string;
+}
+
 export interface WebSearchClient {
   searchCompanyForJob(input: JobAnalysisRequestInput): Promise<JobWebContext>;
+  searchInterviewReportsForJob?(input: InterviewSearchInput): Promise<InterviewWebContext>;
+  searchSalaryDataForJob?(input: SalarySearchInput): Promise<SalaryWebContext>;
 }
 
 export interface TavilySearchOptions {
@@ -396,6 +426,100 @@ export class TavilySearchClient implements WebSearchClient {
     return {
       companyHint,
       snippets,
+      sources,
+      companySourcesFound: companyItems.length > 0,
+      searchProvider: this.name,
+    };
+  }
+
+  async searchInterviewReportsForJob(input: InterviewSearchInput): Promise<InterviewWebContext> {
+    const companyName = input.companyName.trim().slice(0, 120);
+    const roleTitle = input.roleTitle.trim().slice(0, 120);
+
+    const [roleInterviewResults, generalInterviewResults] = await Promise.all([
+      this.runQuery(`"${companyName}" "${roleTitle}" interview questions experience glassdoor`, 5),
+      this.runQuery(`"${companyName}" interview experience leetcode ambitionbox`, 5),
+    ]);
+
+    const seen = new Set<string>();
+    const companyItems: WebSearchSnippet[] = [];
+    const otherItems: WebSearchSnippet[] = [];
+
+    for (const item of [...roleInterviewResults, ...generalInterviewResults]) {
+      if (seen.has(item.url)) {
+        continue;
+      }
+      seen.add(item.url);
+
+      const primaryIdentityText = `${item.title} ${item.url}`;
+      if (matchesCompanyTokens(primaryIdentityText, companyName)) {
+        companyItems.push({ ...item, kind: 'company' });
+      } else {
+        otherItems.push({ ...item, kind: 'platform' });
+      }
+    }
+
+    const merged = [...companyItems.slice(0, 7), ...otherItems.slice(0, 1)].slice(0, 8);
+    const sources: JobAnalysisSource[] = merged.map((s) => ({
+      title: s.title,
+      url: s.url,
+      kind: s.kind,
+    }));
+
+    return {
+      companyName,
+      snippets: merged,
+      sources,
+      companySourcesFound: companyItems.length > 0,
+      searchProvider: this.name,
+    };
+  }
+
+  async searchSalaryDataForJob(input: SalarySearchInput): Promise<SalaryWebContext> {
+    const companyName = input.companyName.trim().slice(0, 120);
+    const roleTitle = input.roleTitle.trim().slice(0, 120);
+    const loc = input.locationHint?.trim().slice(0, 80);
+    const locSuffix = loc ? ` ${loc}` : '';
+
+    const [levelsResults, reviewSiteResults] = await Promise.all([
+      this.runQuery(
+        `"${companyName}" "${roleTitle}"${locSuffix} salary levels.fyi ambitionbox glassdoor`,
+        5,
+      ),
+      this.runQuery(
+        `"${companyName}" "${roleTitle}"${locSuffix} compensation base bonus equity`,
+        5,
+      ),
+    ]);
+
+    const seen = new Set<string>();
+    const companyItems: WebSearchSnippet[] = [];
+    const otherItems: WebSearchSnippet[] = [];
+
+    for (const item of [...levelsResults, ...reviewSiteResults]) {
+      if (seen.has(item.url)) {
+        continue;
+      }
+      seen.add(item.url);
+
+      const primaryIdentityText = `${item.title} ${item.url}`;
+      if (matchesCompanyTokens(primaryIdentityText, companyName)) {
+        companyItems.push({ ...item, kind: 'company' });
+      } else {
+        otherItems.push({ ...item, kind: 'platform' });
+      }
+    }
+
+    const merged = [...companyItems.slice(0, 7), ...otherItems.slice(0, 1)].slice(0, 8);
+    const sources: JobAnalysisSource[] = merged.map((s) => ({
+      title: s.title,
+      url: s.url,
+      kind: s.kind,
+    }));
+
+    return {
+      companyName,
+      snippets: merged,
       sources,
       companySourcesFound: companyItems.length > 0,
       searchProvider: this.name,

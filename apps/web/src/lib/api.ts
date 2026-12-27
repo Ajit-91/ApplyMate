@@ -296,6 +296,63 @@ export const api = {
     );
   },
 
+  async generateInterviewPrep(
+    jobId: string,
+    input: { companyName?: string; roleTitle?: string; jobDescription?: string },
+  ): Promise<{ job: SavedJobSummary }> {
+    return request<{ job: SavedJobSummary }>(
+      `/api/v1/jobs/${encodeURIComponent(jobId)}/interview-prep/generate`,
+      {
+        method: 'POST',
+        body: input,
+      },
+    );
+  },
+
+  async updateInterviewChecklist(
+    jobId: string,
+    items: Array<{ id: string; completed: boolean }>,
+  ): Promise<{ job: SavedJobSummary }> {
+    return request<{ job: SavedJobSummary }>(
+      `/api/v1/jobs/${encodeURIComponent(jobId)}/interview-prep/checklist`,
+      {
+        method: 'PATCH',
+        body: { items },
+      },
+    );
+  },
+
+  async generateStarPrep(
+    jobId: string,
+    input: {
+      confirmOptIn: true;
+      companyName?: string;
+      roleTitle?: string;
+      jobDescription?: string;
+    },
+  ): Promise<{ job: SavedJobSummary }> {
+    return request<{ job: SavedJobSummary }>(
+      `/api/v1/jobs/${encodeURIComponent(jobId)}/star-prep/generate`,
+      {
+        method: 'POST',
+        body: input,
+      },
+    );
+  },
+
+  async generateSalaryPrep(
+    jobId: string,
+    input: { companyName?: string; roleTitle?: string; locationHint?: string },
+  ): Promise<{ job: SavedJobSummary }> {
+    return request<{ job: SavedJobSummary }>(
+      `/api/v1/jobs/${encodeURIComponent(jobId)}/salary-prep/generate`,
+      {
+        method: 'POST',
+        body: input,
+      },
+    );
+  },
+
   async deleteSavedJob(jobId: string): Promise<{ deleted: true; jobId: string }> {
     return request<{ deleted: true; jobId: string }>(`/api/v1/jobs/${encodeURIComponent(jobId)}`, {
       method: 'DELETE',

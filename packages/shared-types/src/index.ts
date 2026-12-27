@@ -428,6 +428,73 @@ export const OUTREACH_TARGETS = ['all', 'linkedinConnectionNote', 'linkedinDm', 
 
 export type OutreachTarget = (typeof OUTREACH_TARGETS)[number];
 
+export interface InterviewChecklistItem {
+  id: string;
+  label: string;
+  completed: boolean;
+}
+
+export interface InterviewPrepPack {
+  companyName: string;
+  roleTitle: string;
+  likelyRounds: string[];
+  technicalTopics: string[];
+  commonQuestions: string[];
+  whyThisCompany: string[];
+  questionsToAsk: string[];
+  checklist: InterviewChecklistItem[];
+  sources: JobAnalysisSource[];
+  groundedWithSearch: boolean;
+  companySourcesFound: boolean;
+  provider: string;
+  model: string;
+  generatedAt: string;
+}
+
+export interface StarHighlightItem {
+  kind: 'experience' | 'project';
+  title: string;
+  whyRelevant: string;
+}
+
+export interface StarStoryItem {
+  title: string;
+  sourceFacts: string;
+  situation: string;
+  task: string;
+  action: string;
+  result: string;
+}
+
+export interface StarGapPrepPack {
+  companyName: string;
+  roleTitle: string;
+  matchingStrengths: string[];
+  topHighlights: StarHighlightItem[];
+  gapsToRevise: string[];
+  starStories: StarStoryItem[];
+  usedProfileSections: string[];
+  provider: string;
+  model: string;
+  generatedAt: string;
+}
+
+export interface SalaryOfferPrepPack {
+  companyName: string;
+  roleTitle: string;
+  locationHint?: string;
+  compensationRange: string;
+  breakdownNotes: string[];
+  negotiationPoints: string[];
+  disclaimer: string;
+  sources: JobAnalysisSource[];
+  groundedWithSearch: boolean;
+  companySourcesFound: boolean;
+  provider: string;
+  model: string;
+  generatedAt: string;
+}
+
 export interface SavedJobSummary {
   jobId: string;
   applicationUrl: string;
@@ -438,6 +505,9 @@ export interface SavedJobSummary {
   jobDescription?: string | null;
   jobAnalysis?: JobAnalysis;
   outreach?: SavedJobOutreach;
+  interviewPrep?: InterviewPrepPack;
+  starPrep?: StarGapPrepPack;
+  salaryPrep?: SalaryOfferPrepPack;
   appliedAt: string | null;
   createdAt: string;
   updatedAt: string;

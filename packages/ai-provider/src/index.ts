@@ -63,4 +63,36 @@ export {
   type OutreachGenerationOutput,
   type OutreachGenerator,
 } from './outreach-generator.js';
+export {
+  FallbackInterviewPrepGenerator,
+  GeminiInterviewPrepGenerator,
+  OpenAICompatibleInterviewPrepGenerator,
+  buildInterviewChecklist,
+  createGroqInterviewPrepGenerator,
+  createOpenRouterInterviewPrepGenerator,
+  type InterviewPrepGenerationInput,
+  type InterviewPrepGenerator,
+  type NamedInterviewPrepGenerator,
+} from './interview-prep-generator.js';
+export {
+  FallbackStarPrepGenerator,
+  GeminiStarPrepGenerator,
+  OpenAICompatibleStarPrepGenerator,
+  createGroqStarPrepGenerator,
+  createOpenRouterStarPrepGenerator,
+  type NamedStarPrepGenerator,
+  type NonSensitiveProfileForStar,
+  type StarPrepGenerationInput,
+  type StarPrepGenerator,
+} from './star-prep-generator.js';
+export {
+  FallbackSalaryPrepGenerator,
+  GeminiSalaryPrepGenerator,
+  OpenAICompatibleSalaryPrepGenerator,
+  createGroqSalaryPrepGenerator,
+  createOpenRouterSalaryPrepGenerator,
+  type NamedSalaryPrepGenerator,
+  type SalaryPrepGenerationInput,
+  type SalaryPrepGenerator,
+} from './salary-prep-generator.js';
 export { AIProviderError, type AIProvider, type AIProviderMapOutput } from './types.js';

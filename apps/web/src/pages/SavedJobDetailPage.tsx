@@ -4,8 +4,11 @@ import {
   type SavedJobStatus,
   type SavedJobSummary,
 } from '@applymate/shared-types';
+import { InterviewPrepSection } from '../components/InterviewPrepSection';
 import { JobAnalysisCard } from '../components/JobAnalysisCard';
 import { OutreachSection } from '../components/OutreachSection';
+import { SalaryOfferPrepSection } from '../components/SalaryOfferPrepSection';
+import { StarGapPrepSection } from '../components/StarGapPrepSection';
 import { formatSavedJobStatusLabel, getSavedJobBadgeClass } from '../components/SavedJobsSection';
 import { ApiClientError, api } from '../lib/api';
 import { Link, useRouter } from '../lib/router';
@@ -195,6 +198,12 @@ export function SavedJobDetailPage({ jobId }: SavedJobDetailPageProps) {
               No AI analysis attached to this job (saved directly from the extension).
             </section>
           )}
+
+          <InterviewPrepSection job={job} onJobUpdated={setJob} />
+
+          <StarGapPrepSection job={job} onJobUpdated={setJob} />
+
+          <SalaryOfferPrepSection job={job} onJobUpdated={setJob} />
 
           <OutreachSection job={job} onJobUpdated={setJob} />
 
