@@ -122,8 +122,12 @@ function attachResumePdf(attachment: ResumeAttachmentPayload): FillOutcome | nul
 
   const preferred =
     eligible.find((el) =>
-      RESUME_HINT_PATTERN.test(`${el.id} ${el.name} ${el.getAttribute('aria-label') ?? ''}`),
-    ) ?? (eligible.length === 1 ? eligible[0] : undefined);
+      RESUME_HINT_PATTERN.test(
+        `${el.id} ${el.name} ${el.getAttribute('aria-label') ?? ''} ${el.closest('label')?.textContent ?? ''} ${el.parentElement?.textContent ?? ''}`,
+      ),
+    ) ??
+    eligible.find((el) => Boolean(el.closest('form'))) ??
+    (eligible.length === 1 ? eligible[0] : undefined);
 
   if (!preferred) return null;
 

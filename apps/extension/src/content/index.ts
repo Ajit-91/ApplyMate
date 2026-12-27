@@ -36,7 +36,8 @@ if (!win[flagKey]) {
       void (async () => {
         let snapshot = await extractFormSnapshot();
         let revealed = false;
-        if (snapshot.fields.length === 0) {
+        const hasVisibleNonFileField = snapshot.fields.some((f) => f.type !== 'file');
+        if (!hasVisibleNonFileField) {
           revealed = revealHiddenApplicationForm();
           if (revealed) {
             await new Promise((r) => setTimeout(r, 800));

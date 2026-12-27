@@ -151,15 +151,38 @@ export async function extractFormSnapshot(): Promise<FormSnapshot> {
     if (tag === 'input' && ['hidden', 'submit', 'button', 'reset', 'image'].includes(rawType)) {
       continue;
     }
-    if (!isElementVisible(el)) {
+    const form = el.closest('form');
+    const isHiddenFileInput =
+      tag === 'input' &&
+      rawType === 'file' &&
+      !(el as HTMLInputElement).disabled &&
+      (Boolean(form && isElementVisible(form)) ||
+        Boolean(el.parentElement && isElementVisible(el.parentElement)) ||
+        Boolean(
+          el.parentElement?.parentElement && isElementVisible(el.parentElement.parentElement),
+        ));
+    if (!isElementVisible(el) && !isHiddenFileInput) {
       continue;
     }
 
-    const form = el.closest('form');
     const formIndex = form ? Math.max(0, forms.indexOf(form)) : 0;
     const htmlId = cleanText(el.id);
     const name = cleanText(el.getAttribute('name'));
-    const label = getControlLabel(el).slice(0, 240);
+    const rawLabel = getControlLabel(el);
+    const wrapperFileLabel =
+      rawType === 'file'
+        ? cleanText(el.closest('label')?.textContent) ||
+          cleanText(el.parentElement?.textContent) ||
+          'Resume upload'
+        : '';
+    const useWrapperForFile =
+      rawType === 'file' &&
+      wrapperFileLabel.length > 0 &&
+      /resume|curriculum|\bcv\b|upload/i.test(wrapperFileLabel);
+    const label = (useWrapperForFile ? wrapperFileLabel : rawLabel || wrapperFileLabel).slice(
+      0,
+      240,
+    );
     const fieldType = classifyFieldType(el);
 
     if (tag === 'input' && rawType === 'radio' && name) {

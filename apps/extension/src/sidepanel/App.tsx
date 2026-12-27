@@ -187,9 +187,14 @@ export function App() {
     try {
       const activeTab = await getActiveTab();
       const chosen = mapped.fields.filter((f) => selectedFieldIds.has(f.fieldId));
-      const wantsResumeAttach = chosen.some(
+      const fileFields = mapped.fields.filter(
         (f) => f.fieldType === 'file' || f.profileKey === 'resume.selected',
       );
+      const wantsResumeAttach =
+        Boolean(mapped.resume) &&
+        (fileFields.length > 0
+          ? fileFields.some((f) => selectedFieldIds.has(f.fieldId))
+          : Boolean(selectedResumeId));
 
       let resumeAttachment: ResumeAttachmentPayload | undefined;
       if (mapped.resume && wantsResumeAttach) {
