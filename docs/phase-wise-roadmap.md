@@ -96,11 +96,16 @@ Tests: mocked Tavily + LLM tests, privacy assertion, UI rendering test.
 Stop for approval.
 
 ### Phase 13 — Job discovery (deferred) (`NOT_STARTED`)
+See detailed saved plan: [job-discovery-plan.md](./job-discovery-plan.md).
 Scope:
-- Authorized source integrations, job normalization, filtering/matching, deduplication.
-- Analyze/save directly into `saved_jobs`.
+- Pluggable free-tier `JobDiscoverySource` adapters: **JSearch** (`JSEARCH_API_KEY`, primary for India/global tech relevance, 200 req/month), **Adzuna** (`ADZUNA_APP_ID`/`ADZUNA_APP_KEY`, secondary for `salary_min` & predicted salary), plus optional keyless **Arbeitnow** / **Remotive**.
+- **Tavily reserved for analysis/prep** (0 discovery credits burned).
+- 1 batched **Gemini** call/day (Groq/Flash-Lite fallback) for `0–100` relevance score + match reason using **non-sensitive `skills` + `experience` only**.
+- New **`/discover`** page with filters, daily refresh cooldown, URL deduplication, **Open URL ↗**, and one-click **Analyze with AI** → **Save to Jobs** into `saved_jobs`.
 Acceptance:
-- Respect source terms and access restrictions.
+- Every discovered job includes a valid `http/https` apply URL for AI Job Analysis.
+- Strict privacy sanitizer strips all personal/contact/compensation/auth fields.
+- Respect source terms, attribution requirements, and free-tier rate limits.
 - Direct URL analysis & extension workflow remain usable independently.
 Stop for approval.
 

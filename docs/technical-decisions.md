@@ -30,7 +30,7 @@ These are the current approved decisions. Do not silently replace them.
 - `llama-3.3-70b-versatile` was deprecated on Groq on August 16, 2026; default is `openai/gpt-oss-120b`.
 - AI never receives actual profile values for form mapping or job analysis. For **Recruiter Outreach** (and future Phase 11 STAR Story mapping), strict opt-in applies via Field Registry `canUseForAnswerGeneration` (default `false`).
 - Resume parsing is not required.
-- Job discovery is deferred to Phase 13.
+- Job discovery is deferred to Phase 13 (see [job-discovery-plan.md](./job-discovery-plan.md): JSearch + Adzuna + optional Arbeitnow/Remotive + 1 batched Gemini ranking call/day; Tavily reserved for on-demand analysis/prep).
 
 ## Resolved decisions
 - **Authentication strategy:** Short-lived HS256 JWT access tokens (`jose`) via `HttpOnly; SameSite=Lax` cookie (`am_access`, `Secure` in production; `Authorization: Bearer` for extension/non-cookie API clients) + opaque 256-bit refresh tokens stored as SHA-256 hashes in MongoDB (`refresh_tokens` with TTL expiry, atomic rotation, and family revocation on replay). Origin/Referer CSRF check protects cookie-authenticated mutations.

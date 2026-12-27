@@ -98,7 +98,7 @@ Fallback order for Job Analysis & Recruiter Outreach: `gemini:gemini-2.5-flash` 
 Run `npm run build` (or `npm run build --workspace=@applymate/extension`) and load **`apps/extension/dist`** unpacked via `chrome://extensions`.
 
 ## Planned Next Phases (see `docs/phase-wise-roadmap.md`)
-- **Phase 13:** Job discovery (deferred)
+- **Phase 13:** Job discovery (deferred — plan saved in `docs/job-discovery-plan.md`)
 - **Phase 14:** Production hardening
 
 ## Authoritative Docs

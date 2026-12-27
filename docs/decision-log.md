@@ -2,7 +2,7 @@
 
 | Decision | Current choice | Notes |
 |---|---|---|
-| Product priority | AI job analysis, saved-job tracking, outreach & extension autofill | Job discovery deferred to Phase 13 |
+| Product priority | AI job analysis, saved-job tracking, outreach & extension autofill | Job discovery deferred to Phase 13 (plan saved in `docs/job-discovery-plan.md`) |
 | Package manager | npm workspaces | Use npm consistently; no pnpm/Yarn lockfiles |
 | Auth | Email/password only | Short-lived HS256 JWT + rotating SHA-256-hashed refresh token in MongoDB |
 | Password hashing | bcrypt (`bcryptjs`) | Standard `$2b$` hashes, configurable cost (default 12), no native addon required |
