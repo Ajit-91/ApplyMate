@@ -1,21 +1,25 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type {
   ExtensionMapResponse,
   FormSnapshot,
   ResumePublic,
   SavedJobSummary,
 } from '@applymate/shared-types';
+import { OutreachSection, type OutreachApiAdapter } from '@applymate/ui';
 import { humanizeLabel } from '../content/dom-extractor';
 import type { FillOutcome, ResumeAttachmentPayload } from '../content/form-filler';
 import {
   downloadResumeAsBase64,
   extensionLogin,
   extensionLogout,
+  generateOutreach,
+  getFieldRegistry,
   listResumes,
   listSavedJobs,
   loadSession,
   mapAndResolveForm,
   markApplied,
+  updateSavedJob,
   type StoredSession,
 } from './api';
 
@@ -46,6 +50,20 @@ export function App() {
   // Queue state
   const [tasks, setTasks] = useState<SavedJobSummary[]>([]);
   const [loadingTasks, setLoadingTasks] = useState(false);
+  const [outreachJobId, setOutreachJobId] = useState<string | null>(null);
+
+  const outreachApi = useMemo<OutreachApiAdapter | null>(() => {
+    if (!session) return null;
+    return {
+      getFieldRegistry: () => getFieldRegistry(session, setSession),
+      updateSavedJob: (jobId, input) => updateSavedJob(session, jobId, input, setSession),
+      generateOutreach: (jobId, input) => generateOutreach(session, jobId, input, setSession),
+    };
+  }, [session]);
+
+  const selectedOutreachJob = outreachJobId
+    ? (tasks.find((j) => j.jobId === outreachJobId) ?? null)
+    : null;
 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -96,6 +114,7 @@ export function App() {
     setSession(null);
     setMapped(null);
     setOutcomes(null);
+    setOutreachJobId(null);
     setSelectedFieldIds(new Set());
   };
 
@@ -545,6 +564,42 @@ export function App() {
             </div>
           )}
         </section>
+      ) : selectedOutreachJob && outreachApi ? (
+        <section className="mt-3 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setOutreachJobId(null)}
+              className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
+            >
+              ← Back to saved jobs
+            </button>
+            <button
+              type="button"
+              onClick={() => void chrome.tabs.create({ url: selectedOutreachJob.applicationUrl })}
+              className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-200 hover:border-emerald-500/40 hover:text-emerald-300"
+            >
+              Open URL ↗
+            </button>
+          </div>
+          <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-2.5">
+            <p className="truncate text-xs font-semibold text-white">
+              {selectedOutreachJob.jobAnalysis
+                ? `${selectedOutreachJob.jobAnalysis.companyName} — ${selectedOutreachJob.jobAnalysis.roleTitle}`
+                : selectedOutreachJob.applicationUrl}
+            </p>
+            <p className="mt-0.5 text-[10px] text-slate-400">{selectedOutreachJob.status}</p>
+          </div>
+          <OutreachSection
+            job={selectedOutreachJob}
+            api={outreachApi}
+            defaultExpanded
+            compact
+            onJobUpdated={(updated) => {
+              setTasks((prev) => prev.map((j) => (j.jobId === updated.jobId ? updated : j)));
+            }}
+          />
+        </section>
       ) : (
         <section className="mt-3 space-y-2">
           <div className="flex items-center justify-between">
@@ -579,15 +634,25 @@ export function App() {
                     <p className="text-[10px] text-slate-400">
                       {j.status}
                       {j.jobAnalysis ? ` · ${j.jobAnalysis.score}/10` : ''}
+                      {j.outreach ? ' · Outreach saved' : ''}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void chrome.tabs.create({ url: j.applicationUrl })}
-                    className="shrink-0 rounded border border-slate-700 px-2 py-1 text-[10px] text-emerald-300 hover:border-emerald-500/40"
-                  >
-                    Open
-                  </button>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setOutreachJobId(j.jobId)}
+                      className="rounded border border-emerald-500/40 px-2 py-1 text-[10px] font-medium text-emerald-300 hover:bg-emerald-500/10"
+                    >
+                      Outreach
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void chrome.tabs.create({ url: j.applicationUrl })}
+                      className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-200 hover:border-emerald-500/40"
+                    >
+                      Open
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>

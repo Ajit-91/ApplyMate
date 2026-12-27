@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@applymate/shared-types": "0.1.0",
+    "@applymate/ui": "0.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

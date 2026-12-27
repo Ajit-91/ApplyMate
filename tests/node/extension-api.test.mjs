@@ -568,6 +568,46 @@ describe('Chrome Extension API (Bearer Auth, CORS, Map-and-Resolve & Mark Applie
       assert.equal(firstNameOverridden.checkedByDefault, false);
       assert.equal(genderOverridden.requiresApproval, false);
       assert.equal(genderOverridden.checkedByDefault, true);
+
+      // Extension CORS allows Bearer-only preflight on /api/v1/jobs/* and /api/v1/profile/field-registry
+      // while blocking unrelated auth/resumes endpoints.
+      const jobsPreflight = await fetch(
+        `${baseUrl}/api/v1/jobs/000000000000000000000001/outreach/generate`,
+        {
+          method: 'OPTIONS',
+          headers: {
+            Origin: extOrigin,
+            'Access-Control-Request-Method': 'POST',
+            'Access-Control-Request-Headers': 'Content-Type, Authorization',
+          },
+        },
+      );
+      assert.equal(jobsPreflight.status, 204);
+      assert.equal(jobsPreflight.headers.get('access-control-allow-origin'), extOrigin);
+      assert.equal(jobsPreflight.headers.get('access-control-allow-credentials'), null);
+      assert.ok(jobsPreflight.headers.get('access-control-allow-methods').includes('PATCH'));
+
+      const registryPreflight = await fetch(`${baseUrl}/api/v1/profile/field-registry`, {
+        method: 'OPTIONS',
+        headers: {
+          Origin: extOrigin,
+          'Access-Control-Request-Method': 'GET',
+          'Access-Control-Request-Headers': 'Authorization',
+        },
+      });
+      assert.equal(registryPreflight.status, 204);
+      assert.equal(registryPreflight.headers.get('access-control-allow-origin'), extOrigin);
+      assert.equal(registryPreflight.headers.get('access-control-allow-credentials'), null);
+
+      const authPreflight = await fetch(`${baseUrl}/api/v1/auth/me`, {
+        method: 'OPTIONS',
+        headers: {
+          Origin: extOrigin,
+          'Access-Control-Request-Method': 'GET',
+          'Access-Control-Request-Headers': 'Authorization',
+        },
+      });
+      assert.equal(authPreflight.status, 403);
     } finally {
       await new Promise((r) => server.close(r));
     }

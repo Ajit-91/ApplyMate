@@ -4,9 +4,9 @@ import {
   type SavedJobStatus,
   type SavedJobSummary,
 } from '@applymate/shared-types';
+import { OutreachSection } from '@applymate/ui';
 import { InterviewPrepSection } from '../components/InterviewPrepSection';
 import { JobAnalysisCard } from '../components/JobAnalysisCard';
-import { OutreachSection } from '../components/OutreachSection';
 import { SalaryOfferPrepSection } from '../components/SalaryOfferPrepSection';
 import { StarGapPrepSection } from '../components/StarGapPrepSection';
 import { formatSavedJobStatusLabel, getSavedJobBadgeClass } from '../components/SavedJobsSection';
@@ -205,7 +205,12 @@ export function SavedJobDetailPage({ jobId }: SavedJobDetailPageProps) {
 
           <SalaryOfferPrepSection job={job} onJobUpdated={setJob} />
 
-          <OutreachSection job={job} onJobUpdated={setJob} />
+          <OutreachSection
+            job={job}
+            api={api}
+            onJobUpdated={setJob}
+            onOpenFieldRegistry={() => navigate('/profile')}
+          />
 
           <section className="mt-6 rounded-xl border border-slate-800 bg-slate-900/50 p-6">
             <label htmlFor="saved-job-notes" className="block text-sm font-medium text-white">

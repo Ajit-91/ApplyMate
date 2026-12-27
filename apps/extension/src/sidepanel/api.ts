@@ -3,6 +3,8 @@ import type {
   ExtensionMapRequest,
   ExtensionMapResponse,
   ExtensionMarkAppliedRequest,
+  FieldRegistryResponse,
+  OutreachTarget,
   ResumePublic,
   SavedJobSummary,
   UserPublic,
@@ -191,6 +193,52 @@ export async function markApplied(
     onSessionUpdate,
   );
   return res.job;
+}
+
+export async function getFieldRegistry(
+  session: StoredSession,
+  onSessionUpdate: (s: StoredSession | null) => void,
+): Promise<FieldRegistryResponse> {
+  return authedFetch<FieldRegistryResponse>(
+    session,
+    '/api/v1/profile/field-registry',
+    { method: 'GET' },
+    onSessionUpdate,
+  );
+}
+
+export async function updateSavedJob(
+  session: StoredSession,
+  jobId: string,
+  input: { jobDescription?: string | null },
+  onSessionUpdate: (s: StoredSession | null) => void,
+): Promise<{ job: SavedJobSummary }> {
+  return authedFetch<{ job: SavedJobSummary }>(
+    session,
+    `/api/v1/jobs/${encodeURIComponent(jobId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    },
+    onSessionUpdate,
+  );
+}
+
+export async function generateOutreach(
+  session: StoredSession,
+  jobId: string,
+  input: { target: OutreachTarget; jobDescription?: string },
+  onSessionUpdate: (s: StoredSession | null) => void,
+): Promise<{ job: SavedJobSummary }> {
+  return authedFetch<{ job: SavedJobSummary }>(
+    session,
+    `/api/v1/jobs/${encodeURIComponent(jobId)}/outreach/generate`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+    onSessionUpdate,
+  );
 }
 
 export async function downloadResumeAsBase64(downloadUrl: string): Promise<string> {

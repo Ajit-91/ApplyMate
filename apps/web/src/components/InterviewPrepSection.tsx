@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { SavedJobSummary } from '@applymate/shared-types';
+import { AccordionChevron } from '@applymate/ui';
 import { ApiClientError, api } from '../lib/api';
-import { AccordionChevron } from './AccordionChevron';
 
 export interface InterviewPrepSectionProps {
   job: SavedJobSummary;
