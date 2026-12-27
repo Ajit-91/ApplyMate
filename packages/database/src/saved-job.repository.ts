@@ -37,6 +37,7 @@ export interface UpdateSavedJobInput {
 export interface SavedJobRepository {
   create(input: CreateSavedJobInput): Promise<SavedJobSummary>;
   findByIdForUser(jobId: string, userId: string): Promise<SavedJobSummary | null>;
+  findByUrlForUser(userId: string, applicationUrl: string): Promise<SavedJobSummary | null>;
   listByUser(
     userId: string,
     options?: { status?: SavedJobStatus; limit?: number },
@@ -118,6 +119,20 @@ export class MongooseSavedJobRepository implements SavedJobRepository {
       _id: new Types.ObjectId(jobId),
       userId: new Types.ObjectId(userId),
     })
+      .lean()
+      .exec();
+    return doc ? toSavedJobSummary(doc) : null;
+  }
+
+  async findByUrlForUser(userId: string, applicationUrl: string): Promise<SavedJobSummary | null> {
+    if (!Types.ObjectId.isValid(userId)) {
+      return null;
+    }
+    const doc = await SavedJobModel.findOne({
+      userId: new Types.ObjectId(userId),
+      applicationUrl,
+    })
+      .sort({ updatedAt: -1 })
       .lean()
       .exec();
     return doc ? toSavedJobSummary(doc) : null;

@@ -180,4 +180,107 @@ describe('Phase 5 AI Mapping (node test)', () => {
     assert.equal(emailSuggestion.mappingKind, 'UNRESOLVED');
     assert.equal(result.rejectedCount >= 1, true);
   });
+
+  it('honors per-user Option B metadata-only canShareWithAI and requiresUserApproval=false overrides in policy validation', async () => {
+    const logger = createLogger({
+      service: 'ai-option-b-test',
+      level: 'silent',
+      destination: new Writable({
+        write(_c, _e, cb) {
+          cb();
+        },
+      }),
+    });
+    let seenInput;
+    const mockProvider = {
+      name: 'mock',
+      model: 'mock-1',
+      async mapFields(input) {
+        seenInput = structuredClone(input);
+        return {
+          rawOutput: {
+            mappings: [
+              {
+                fieldId: 'fld_0000000000000002',
+                profileKey: 'personal.salaryExpectation',
+                mappingKind: 'DIRECT',
+                confidence: 0.96,
+                requiresReview: false,
+              },
+              {
+                fieldId: 'fld_0000000000000003',
+                profileKey: 'personal.noticePeriod',
+                mappingKind: 'DIRECT',
+                confidence: 0.95,
+                requiresReview: false,
+              },
+            ],
+          },
+          telemetry: { provider: 'mock', model: 'mock-1', latencyMs: 1 },
+        };
+      },
+    };
+
+    const service = new FieldMappingService({ provider: mockProvider, logger });
+    const snapshot = {
+      snapshotId: 'snp_0000000000000009',
+      stepKey: 'apply:step-1',
+      stepTitle: 'Apply',
+      fields: [
+        {
+          fieldId: 'fld_0000000000000002',
+          type: 'text',
+          supported: true,
+          label: 'Expected Salary',
+          required: true,
+          disabled: false,
+          readOnly: false,
+          visible: true,
+          hasValue: false,
+          locatorHint: { name: 'expected_salary', formIndex: 0 },
+        },
+        {
+          fieldId: 'fld_0000000000000003',
+          type: 'text',
+          supported: true,
+          label: 'Notice Period',
+          required: true,
+          disabled: false,
+          readOnly: false,
+          visible: true,
+          hasValue: false,
+          locatorHint: { name: 'notice_period', formIndex: 0 },
+        },
+      ],
+      buttons: [],
+      hasPasswordField: false,
+      hasFileInput: false,
+      detectedAt: new Date().toISOString(),
+    };
+
+    const result = await service.mapFormSnapshot(snapshot, {
+      fieldPolicyOverrides: {
+        'personal.salaryExpectation': {
+          canShareWithAI: true,
+          canUseForAnswerGeneration: false,
+          requiresUserApproval: true,
+        },
+        'personal.noticePeriod': {
+          canShareWithAI: true,
+          canUseForAnswerGeneration: false,
+          requiresUserApproval: false,
+        },
+      },
+    });
+
+    // Metadata only — never includes a value field
+    assert.ok(seenInput.allowedKeys.every((k) => !('value' in k)));
+    const salary = result.suggestions.find((s) => s.fieldId === 'fld_0000000000000002');
+    assert.equal(salary.profileKey, 'personal.salaryExpectation');
+    assert.equal(salary.requiresReview, true);
+
+    const notice = result.suggestions.find((s) => s.fieldId === 'fld_0000000000000003');
+    assert.equal(notice.profileKey, 'personal.noticePeriod');
+    assert.equal(notice.requiresReview, false);
+  });
 });

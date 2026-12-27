@@ -66,12 +66,12 @@ export function App() {
       .then((list) => {
         setResumes(list);
         const def = list.find((r) => r.isDefault) ?? list[0];
-        if (def && !selectedResumeId) {
-          setSelectedResumeId(def.id);
+        if (def) {
+          setSelectedResumeId((prev) => prev || def.id);
         }
       })
       .catch(() => {});
-  }, [session, selectedResumeId]);
+  }, [session]);
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
@@ -168,9 +168,12 @@ export function App() {
     try {
       const activeTab = await getActiveTab();
       const chosen = mapped.fields.filter((f) => selectedFieldIds.has(f.fieldId));
+      const wantsResumeAttach = chosen.some(
+        (f) => f.fieldType === 'file' || f.profileKey === 'resume.selected',
+      );
 
       let resumeAttachment: ResumeAttachmentPayload | undefined;
-      if (mapped.resume) {
+      if (mapped.resume && wantsResumeAttach) {
         const base64 = await downloadResumeAsBase64(mapped.resume.downloadUrl);
         resumeAttachment = { filename: mapped.resume.filename, base64 };
       }
@@ -231,7 +234,7 @@ export function App() {
       const list = await listSavedJobs(session, setSession);
       setTasks(list);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load saved tasks.');
+      setError(err instanceof Error ? err.message : 'Unable to load saved jobs.');
     } finally {
       setLoadingTasks(false);
     }
@@ -367,7 +370,7 @@ export function App() {
               : 'bg-slate-900 text-slate-400 hover:text-white'
           }`}
         >
-          Saved tasks
+          Saved jobs
         </button>
       </div>
 
@@ -545,7 +548,7 @@ export function App() {
       ) : (
         <section className="mt-3 space-y-2">
           <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-white">Your saved tasks</p>
+            <p className="text-xs font-medium text-white">Your saved jobs</p>
             <button
               type="button"
               onClick={() => void loadQueue()}
@@ -558,7 +561,7 @@ export function App() {
             <p className="text-xs text-slate-400">Loading…</p>
           ) : tasks.length === 0 ? (
             <p className="rounded-lg border border-dashed border-slate-800 p-4 text-center text-xs text-slate-400">
-              No saved tasks yet.
+              No saved jobs yet.
             </p>
           ) : (
             <ul className="space-y-1.5">

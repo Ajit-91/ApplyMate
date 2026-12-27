@@ -60,6 +60,9 @@ export class FieldMappingService {
       const { rawOutput, telemetry } = await this.provider.mapFields(sanitizedInput);
       const validated = validateAndApplyMappingPolicy(rawOutput, sanitizedInput, {
         confidenceThreshold: this.confidenceThreshold,
+        ...(options?.fieldPolicyOverrides
+          ? { fieldPolicyOverrides: options.fieldPolicyOverrides }
+          : {}),
       });
 
       this.logger.info(

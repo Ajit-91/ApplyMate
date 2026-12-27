@@ -127,11 +127,30 @@ describe('Chrome Extension API (Bearer Auth, CORS, Map-and-Resolve & Mark Applie
       async findByIdForUser() {
         return null;
       },
+      async findByUrlForUser(userId, applicationUrl) {
+        for (const rec of savedJobs.values()) {
+          if (rec.userId === userId && rec.applicationUrl === applicationUrl) {
+            const { userId: _u, ...pub } = rec;
+            return structuredClone(pub);
+          }
+        }
+        return null;
+      },
       async listByUser() {
         return [];
       },
-      async updateForUser() {
-        return null;
+      async updateForUser(jobId, userId, input) {
+        const rec = savedJobs.get(jobId);
+        if (!rec || rec.userId !== userId) return null;
+        if (input.status !== undefined) rec.status = input.status;
+        if (input.notes !== undefined) rec.notes = input.notes;
+        if (input.selectedResumeId !== undefined) rec.selectedResumeId = input.selectedResumeId;
+        if (input.appliedAt !== undefined) {
+          rec.appliedAt = input.appliedAt ? input.appliedAt.toISOString() : null;
+        }
+        rec.updatedAt = new Date().toISOString();
+        const { userId: _u, ...pub } = rec;
+        return structuredClone(pub);
       },
       async deleteForUser() {
         return false;
@@ -452,6 +471,26 @@ describe('Chrome Extension API (Bearer Auth, CORS, Map-and-Resolve & Mark Applie
       assert.equal(markBody.job.status, 'APPLIED');
       assert.equal(markBody.job.source, 'extension');
       assert.ok(markBody.job.appliedAt);
+      assert.equal(savedJobs.size, 1);
+
+      // Marking the same URL applied again updates the existing record instead of duplicating
+      const markAgainRes = await fetch(`${baseUrl}/api/v1/extension/mark-applied`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: extOrigin,
+          Authorization: `Bearer ${refreshBody.accessToken}`,
+        },
+        body: JSON.stringify({
+          applicationUrl: 'https://careers.example.test/apply',
+          notes: 'Submitted after final check',
+        }),
+      });
+      assert.equal(markAgainRes.status, 201);
+      const markAgainBody = await markAgainRes.json();
+      assert.equal(markAgainBody.job.jobId, markBody.job.jobId);
+      assert.equal(markAgainBody.job.status, 'APPLIED');
+      assert.equal(markAgainBody.job.notes, 'Submitted after final check');
       assert.equal(savedJobs.size, 1);
 
       // User policy overrides on requiresUserApproval flip checkedByDefault in extension map-and-resolve

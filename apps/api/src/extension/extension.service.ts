@@ -99,6 +99,12 @@ function matchFallbackKeyByLabel(label: string): string | null {
   if (/\bavailable\s*to\s*join\b|\bnotice\s*period\b/i.test(normalized)) {
     return 'personal.noticePeriod';
   }
+  if (/\bwork\s*auth|\bauthorized\s*to\s*work|\blegally\s*authorized\b/i.test(normalized)) {
+    return 'personal.workAuthorization';
+  }
+  if (/\bsponsorship\b|\brequire\s*.*visa\b|\bvisa\s*sponsorship\b/i.test(normalized)) {
+    return 'personal.requiresSponsorship';
+  }
   if (/\bskills?\b/i.test(normalized)) return 'skills';
   return null;
 }
@@ -341,6 +347,29 @@ export class ExtensionService {
       const resume = await this.resumeRepository.findByIdForUser(input.resumeId, userId);
       if (!resume || resume.status !== 'READY') {
         throw new AppError(404, 'NOT_FOUND', 'Selected resume not found.');
+      }
+    }
+
+    const existing = await this.savedJobRepository.findByUrlForUser(userId, input.applicationUrl);
+    if (existing) {
+      const updated = await this.savedJobRepository.updateForUser(existing.jobId, userId, {
+        status: 'APPLIED',
+        appliedAt: existing.appliedAt ? new Date(existing.appliedAt) : new Date(),
+        ...(input.resumeId ? { selectedResumeId: input.resumeId } : {}),
+        ...(input.notes !== undefined
+          ? {
+              notes: existing.notes
+                ? `${existing.notes}\n${input.notes}`.slice(0, 1000)
+                : input.notes,
+            }
+          : {}),
+      });
+      if (updated) {
+        this.logger.info(
+          { userId, jobId: updated.jobId, event: 'extension.marked_applied_existing' },
+          'Updated existing saved job to APPLIED from Chrome extension',
+        );
+        return { job: updated };
       }
     }
 

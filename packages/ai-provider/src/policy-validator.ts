@@ -1,10 +1,15 @@
 import { getFieldPolicy, isAllowedProfileKey } from '@applymate/field-registry';
-import type { MappingSuggestion, SanitizedMappingInput } from '@applymate/shared-types';
+import type {
+  MappingSuggestion,
+  ProfileFieldAiPolicy,
+  SanitizedMappingInput,
+} from '@applymate/shared-types';
 import { aiRawMappingResponseSchema } from '@applymate/validation';
 import { isSensitiveFieldForPolicy } from './sanitizer.js';
 
 export interface PolicyValidationOptions {
   confidenceThreshold?: number;
+  fieldPolicyOverrides?: Readonly<Record<string, ProfileFieldAiPolicy>>;
 }
 
 export interface PolicyValidationResult {
@@ -83,8 +88,16 @@ export function validateAndApplyMappingPolicy(
       continue;
     }
 
-    // Never allow AI to auto-map high-impact or sensitive fields.
-    if (isSensitiveFieldForPolicy(field)) {
+    // Check if the user explicitly opted this key's METADATA into AI sharing via Field Registry.
+    // Note: actual profile values are never sent to AI regardless of this flag.
+    const userOverride = item.profileKey
+      ? options.fieldPolicyOverrides?.[item.profileKey]
+      : undefined;
+    const explicitlyAllowedByUser = userOverride?.canShareWithAI === true;
+
+    // Never allow AI to auto-map high-impact or sensitive fields unless the user explicitly
+    // opted that key's metadata into AI sharing in their Field Registry preferences.
+    if (isSensitiveFieldForPolicy(field) && !explicitlyAllowedByUser) {
       rejectedCount += item.profileKey !== null ? 1 : 0;
       resolvedByFieldId.set(
         item.fieldId,
@@ -113,7 +126,12 @@ export function validateAndApplyMappingPolicy(
     }
 
     const policy = getFieldPolicy(item.profileKey);
-    if (!policy.allowed || !policy.aiPolicy.canShareWithAI || policy.sensitivity === 'sensitive') {
+    const effectiveAiPolicy = userOverride ?? policy.aiPolicy;
+    const metadataAllowed =
+      policy.allowed &&
+      effectiveAiPolicy.canShareWithAI &&
+      (policy.sensitivity !== 'sensitive' || explicitlyAllowedByUser);
+    if (!metadataAllowed) {
       rejectedCount += 1;
       resolvedByFieldId.set(
         item.fieldId,
@@ -123,14 +141,14 @@ export function validateAndApplyMappingPolicy(
     }
 
     // GENERATED answers require explicit canUseForAnswerGeneration permission.
-    if (item.mappingKind === 'GENERATED' && !policy.aiPolicy.canUseForAnswerGeneration) {
+    if (item.mappingKind === 'GENERATED' && !effectiveAiPolicy.canUseForAnswerGeneration) {
       rejectedCount += 1;
       resolvedByFieldId.set(item.fieldId, makeUnresolved(item.fieldId, 'GENERATION_NOT_PERMITTED'));
       continue;
     }
 
     const lowConfidence = item.confidence < confidenceThreshold;
-    const needsApproval = policy.aiPolicy.requiresUserApproval;
+    const needsApproval = effectiveAiPolicy.requiresUserApproval;
     const modelFlaggedReview = Boolean(item.requiresReview);
     const requiresReview =
       lowConfidence || needsApproval || modelFlaggedReview || item.mappingKind === 'GENERATED';
