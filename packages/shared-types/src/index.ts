@@ -302,16 +302,6 @@ export interface FormSnapshot {
   detectedAt: string;
 }
 
-export interface FormReinspectionDiff {
-  previousSnapshotId: string;
-  currentSnapshotId: string;
-  stepChanged: boolean;
-  addedFieldIds: string[];
-  removedFieldIds: string[];
-  changedFieldIds: string[];
-  unchangedFieldIds: string[];
-}
-
 // ---- Phase 5: AI mapping ----
 
 export const MAPPING_KINDS = ['DIRECT', 'DERIVED', 'GENERATED', 'UNRESOLVED'] as const;
@@ -374,183 +364,7 @@ export interface MappingResult {
   telemetry: MappingTelemetry;
 }
 
-// ---- Phase 6: Form execution engine ----
-
-export const TASK_STATUSES = [
-  'SAVED',
-  'QUEUED',
-  'STARTING',
-  'INSPECTING',
-  'MAPPING',
-  'FILLING',
-  'VERIFYING',
-  'READY_FOR_REVIEW',
-  'PAUSED_FOR_USER',
-  'RECOVERING',
-  'FAILED',
-  'CANCELLED',
-  'EXPIRED',
-  'SUBMITTING',
-  'VERIFYING_SUBMISSION',
-  'SUBMITTED',
-  'SUBMISSION_UNKNOWN',
-] as const;
-
-export type TaskStatus = (typeof TASK_STATUSES)[number];
-
-export const FIELD_EXECUTION_STATUSES = [
-  'PENDING',
-  'MAPPED',
-  'FILLED',
-  'VERIFIED',
-  'FAILED',
-  'NEEDS_USER_ACTION',
-] as const;
-
-export type FieldExecutionStatus = (typeof FIELD_EXECUTION_STATUSES)[number];
-
-export interface TaskFieldState {
-  fieldId: string;
-  stepKey: string;
-  label?: string;
-  fieldType?: DetectedFieldType;
-  required?: boolean;
-  profileKey: string | null;
-  mappingKind: MappingKind;
-  status: FieldExecutionStatus;
-  requiresReview: boolean;
-  reason?: string;
-}
-
-export interface StepCheckpoint {
-  stepIndex: number;
-  stepKey: string;
-  status: 'IN_PROGRESS' | 'COMPLETED' | 'NEEDS_USER_ACTION';
-  fieldIds: string[];
-  completedFieldIds: string[];
-  fields: TaskFieldState[];
-}
-
-export interface TaskCheckpoint {
-  taskId: string;
-  version: number;
-  status: TaskStatus;
-  applicationUrl: string;
-  currentStep: number;
-  totalSteps: number | null;
-  steps: StepCheckpoint[];
-  completedFieldIds: string[];
-  browserSessionId: string | null;
-  lastCheckpointAt: string;
-  expiresAt: string;
-  safeFailureMessage?: string;
-}
-
-export type AutomationEventType =
-  | 'task.status_changed'
-  | 'step.detected'
-  | 'field.updated'
-  | 'task.needs_user_action'
-  | 'task.ready_for_review'
-  | 'task.failed';
-
-export interface AutomationEvent {
-  taskId: string;
-  type: AutomationEventType;
-  occurredAt: string;
-  stepIndex?: number;
-  fieldId?: string;
-  status?: TaskStatus | FieldExecutionStatus;
-  summary: string;
-}
-
-// ---- Phase 7: Recovery and approval ----
-
-export const SUBMISSION_STATUSES = [
-  'NOT_STARTED',
-  'APPROVED',
-  'SUBMITTING',
-  'VERIFYING',
-  'SUBMITTED',
-  'UNKNOWN',
-  'FAILED',
-] as const;
-
-export type SubmissionStatus = (typeof SUBMISSION_STATUSES)[number];
-
-export const RECOVERY_ERROR_CATEGORIES = [
-  'ELEMENT_NOT_FOUND',
-  'INTERACTION_FAILURE',
-  'VALIDATION_ERROR',
-  'MAPPING_ERROR',
-  'NAVIGATION_ERROR',
-  'SESSION_EXPIRED',
-  'CAPTCHA_OR_ANTIBOT',
-  'WEBSITE_ERROR',
-  'SUBMISSION_AMBIGUOUS',
-  'UNKNOWN',
-] as const;
-
-export type RecoveryErrorCategory = (typeof RECOVERY_ERROR_CATEGORIES)[number];
-
-export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'EXPIRED';
-
-export interface TaskApprovalRecord {
-  status: ApprovalStatus;
-  approvedBy: string | null;
-  approvedAt: string | null;
-  approvalVersion: number;
-}
-
-export interface TaskSubmissionRecord {
-  status: SubmissionStatus;
-  attemptedAt: string | null;
-  verifiedAt: string | null;
-  confirmationReference?: string;
-  attemptCount: number;
-}
-
-export interface ReviewFieldSummary {
-  fieldId: string;
-  stepKey: string;
-  label?: string;
-  fieldType?: DetectedFieldType;
-  required?: boolean;
-  profileKey: string | null;
-  mappingKind: MappingKind;
-  status: FieldExecutionStatus;
-  requiresReview: boolean;
-  reason?: string;
-}
-
-export interface TaskReviewResponse {
-  taskId: string;
-  status: TaskStatus;
-  reviewVersion: number;
-  applicationUrl: string;
-  currentStep: number;
-  totalSteps: number | null;
-  fields: ReviewFieldSummary[];
-  unresolvedFieldIds: string[];
-  approval: TaskApprovalRecord;
-  submission: TaskSubmissionRecord;
-  expiresAt: string;
-}
-
-export const AUDIT_ACTORS = ['USER', 'SYSTEM', 'WORKER'] as const;
-export type AuditActor = (typeof AUDIT_ACTORS)[number];
-
-export interface AuditEventRecord {
-  id: string;
-  userId: string;
-  taskId: string;
-  eventType: string;
-  actor: AuditActor;
-  occurredAt: string;
-  metadata: Record<string, string | number | boolean | null>;
-}
-
-// ---- Phase 8: Automation API, Queue & Telegram ----
+// ---- AI Job Analysis & Telegram ----
 
 export interface JobAnalysisSource {
   title: string;
@@ -583,7 +397,7 @@ export interface AnalyzeJobResponse {
   expiresAt: string;
 }
 
-// ---- Saved Jobs (extension-first workflow, separate from legacy automation_tasks) ----
+// ---- Saved Jobs (extension-first workflow) ----
 
 export const SAVED_JOB_STATUSES = [
   'SAVED',
@@ -634,36 +448,6 @@ export interface SaveJobFromAnalysisResponse {
   alreadySaved: boolean;
 }
 
-export interface TaskSummary {
-  taskId: string;
-  applicationUrl: string;
-  status: TaskStatus;
-  selectedResumeId: string | null;
-  currentStep: number;
-  totalSteps: number | null;
-  reviewVersion: number;
-  approval: TaskApprovalRecord;
-  submission: TaskSubmissionRecord;
-  jobAnalysis?: JobAnalysis;
-  safeFailureMessage?: string;
-  lastActivityAt: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export const QUEUE_JOB_ACTIONS = ['START', 'RESUME'] as const;
-export type QueueJobAction = (typeof QUEUE_JOB_ACTIONS)[number];
-
-/**
- * Redis/BullMQ job payload MUST contain opaque identifiers only.
- * Never place raw profile values, resume bytes, cookies, or secrets in queue payloads.
- */
-export interface TaskQueueJobPayload {
-  taskId: string;
-  action: QueueJobAction;
-  requestedAt: string;
-}
-
 export interface TelegramLinkCodeResponse {
   code: string;
   expiresAt: string;
@@ -672,13 +456,6 @@ export interface TelegramLinkCodeResponse {
 export interface TelegramAccountStatusResponse {
   linked: boolean;
   linkedAt: string | null;
-}
-
-export interface TelegramNotificationPayload {
-  taskId: string;
-  status: TaskStatus;
-  summary: string;
-  reviewUrl?: string;
 }
 
 // ---- Chrome Extension (MV3) ----

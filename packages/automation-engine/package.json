@@ -21,7 +21,6 @@
   },
   "dependencies": {
     "@applymate/field-registry": "0.1.0",
-    "@applymate/logger": "0.1.0",
     "@applymate/shared-types": "0.1.0"
   }
 }

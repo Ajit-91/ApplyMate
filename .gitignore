@@ -20,7 +20,6 @@ npm-debug.log*
 coverage/
 .vitest/
 test-results/
-playwright-report/
 test.*
 
 # Local runtime / sensitive artifacts

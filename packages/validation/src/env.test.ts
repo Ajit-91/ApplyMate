@@ -5,7 +5,7 @@ import {
   experienceEntrySchema,
   healthResponseSchema,
   parseApiEnv,
-  parseWorkerEnv,
+  parseTelegramBotEnv,
   projectEntrySchema,
 } from './index.js';
 
@@ -15,9 +15,7 @@ describe('env validation', () => {
       NODE_ENV: 'test',
       PORT: '',
       MONGODB_URI: '',
-      REDIS_URL: '   ',
       B2_ENDPOINT: '',
-      REMOTE_VIEW_ENABLED: '',
     });
 
     expect(env.NODE_ENV).toBe('test');
@@ -26,20 +24,16 @@ describe('env validation', () => {
     expect(env.PUBLIC_APP_URL).toBe('http://localhost:5173');
     expect(env.API_BASE_URL).toBe('http://localhost:3000');
     expect(env.MONGODB_URI).toBeUndefined();
-    expect(env.REDIS_URL).toBeUndefined();
     expect(env.B2_ENDPOINT).toBeUndefined();
-    expect(env.REMOTE_VIEW_ENABLED).toBe(false);
   });
 
-  it('parses valid numeric port and boolean REMOTE_VIEW_ENABLED', () => {
+  it('parses valid numeric port and B2 endpoint', () => {
     const env = parseApiEnv({
       PORT: '8080',
-      REMOTE_VIEW_ENABLED: 'true',
       B2_ENDPOINT: 'https://s3.us-west-000.backblazeb2.com',
     });
 
     expect(env.PORT).toBe(8080);
-    expect(env.REMOTE_VIEW_ENABLED).toBe(true);
     expect(env.B2_ENDPOINT).toBe('https://s3.us-west-000.backblazeb2.com');
   });
 
@@ -52,7 +46,6 @@ describe('env validation', () => {
         NODE_ENV: 'invalid-env',
         PORT: 'not-a-port',
         B2_ENDPOINT: sentinel,
-        REMOTE_VIEW_ENABLED: 'maybe',
       });
     } catch (error) {
       caught = error;
@@ -60,27 +53,26 @@ describe('env validation', () => {
 
     expect(caught).toBeInstanceOf(EnvValidationError);
     const err = caught as EnvValidationError;
-    expect(err.invalidKeys).toEqual(['B2_ENDPOINT', 'NODE_ENV', 'PORT', 'REMOTE_VIEW_ENABLED']);
+    expect(err.invalidKeys).toEqual(['B2_ENDPOINT', 'NODE_ENV', 'PORT']);
     expect(err.message).not.toContain(sentinel);
   });
 
-  it('validates worker env independently of API-only variables', () => {
-    const env = parseWorkerEnv({
+  it('validates telegram bot env independently of API-only variables', () => {
+    const env = parseTelegramBotEnv({
       NODE_ENV: 'production',
       API_BASE_URL: 'https://api.applymate.example',
-      WORKER_SERVICE_TOKEN: 'synthetic-worker-token',
-      REMOTE_VIEW_ENABLED: 'false',
+      PUBLIC_APP_URL: 'https://app.applymate.example',
+      TELEGRAM_SERVICE_TOKEN: 'synthetic-telegram-token',
     });
 
     expect(env.NODE_ENV).toBe('production');
     expect(env.API_BASE_URL).toBe('https://api.applymate.example');
-    expect(env.WORKER_SERVICE_TOKEN).toBe('synthetic-worker-token');
-    expect(env.REMOTE_VIEW_ENABLED).toBe(false);
+    expect(env.TELEGRAM_SERVICE_TOKEN).toBe('synthetic-telegram-token');
   });
 
-  it('rejects invalid worker env URL', () => {
+  it('rejects invalid telegram bot env URL', () => {
     expect(() =>
-      parseWorkerEnv({
+      parseTelegramBotEnv({
         API_BASE_URL: 'not-a-url',
       }),
     ).toThrow(EnvValidationError);

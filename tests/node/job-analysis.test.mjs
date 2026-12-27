@@ -444,7 +444,7 @@ describe('AI Job Analysis & SavedJob schema (Option B)', () => {
     assert.equal(orRes.groundedWithSearch, false);
   });
 
-  it('validates clean SavedJobModel schema without Playwright fields and JobAnalysisModel', async () => {
+  it('validates clean SavedJobModel and JobAnalysisModel schemas', async () => {
     const meta = extractJobPageMetadataFromHtml(
       '<html><head><title>Backend Engineer — Acme</title><meta name="description" content="Join Acme Cloud" /><script>alert(1)</script><style>body{color:red}</style></head><body><h1>Backend Engineer</h1><p>Build APIs.</p></body></html>',
     );

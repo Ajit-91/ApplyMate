@@ -1,111 +1,79 @@
-# Database Schema (Logical Proposal)
+# Database Schema
 
-Use MongoDB collections with explicit ownership, indexes, validation, and timestamps. Exact schema implementation belongs to the relevant roadmap phase.
+MongoDB collections managed via Mongoose ODM in `@applymate/database`, with explicit ownership, validation, UTC timestamps, and indexes.
 
-## Users
+## `users`
 - `_id`
-- `email` (normalized, unique)
-- `passwordHash` (required for every account)
-- No social-provider or OAuth fields; email/password only.
+- `email` (normalized lowercase, unique)
+- `passwordHash` (`bcryptjs`, excluded from default projections)
 - `displayName`
+- `status` (`active` | `disabled`)
 - `createdAt`, `updatedAt`
-- `status`
 
-Never store plaintext passwords. Store only a bcrypt password hash; never return it in API responses or logs.
+Email/password only — no OAuth or social-login fields.
 
-## UserProfiles
+## `refresh_tokens`
+- `_id`, `userId`, `familyId`
+- `tokenHash` (SHA-256 hash of opaque 256-bit refresh token, unique)
+- `expiresAt` (TTL index)
+- `revokedAt`, `replacedByTokenHash`
+- `createdAt`
+
+## `user_profiles`
 - `_id`, `userId` (unique)
-- `personal`: manually entered fields
-- `education[]`
-- `experience[]`
-- `skills[]`
-- `projects[]`
-- `customAnswers[]`
+- `personal`: `fullName`, `firstName`, `middleName`, `lastName`, `pronouns`, `email`, `phoneCountryCode`, `phone`, `location`, `city`, `state`, `country`, `postalCode`, `linkedinUrl`, `githubUrl`, `portfolioUrl`, `websiteUrl`, `summary`, `workAuthorization`, `requiresSponsorship`, `willingToRelocate`, `salaryExpectation`, `currentSalary`, `salaryCurrency`, `totalExperienceYears`, `totalExperienceMonths`, `preferredLocations`, `gender`, `dateOfBirth`, `earliestStartDate`, `noticePeriod`
+- `education[]`, `experience[]`, `skills[]`, `projects[]`, `customAnswers[]`
+- `fieldPolicyOverrides[]`: subdocument array `{ key, canShareWithAI, canUseForAnswerGeneration, requiresUserApproval }` (array form avoids MongoDB dotted-key collisions)
 - `createdAt`, `updatedAt`
 
-Keep data structured and keyed. Do not store a second redundant copy of profile values in task records.
-
-## Resumes
+## `resumes`
 - `_id`, `userId`
 - `name`, `originalFilename`
-- `objectKey`, `bucket`
-- `mimeType`, `size`
+- `objectKey`, `bucket`, `mimeType` (`application/pdf`), `size` (max 5 MB)
+- `status` (`PENDING_UPLOAD` | `READY` | `DELETE_PENDING` | `DELETED`)
 - `isDefault`
-- `createdAt`, `updatedAt`
-- optional `deletedAt`
+- `createdAt`, `updatedAt`, `deletedAt`
 
-Store object metadata, not file bytes. Enforce ownership on every operation.
+Stores metadata and object key only — never PDF bytes.
 
-## AutomationTasks
+## `job_analyses`
+Temporary cache of web-grounded AI job analyses before saving (24-hour TTL index on `expiresAt`).
 - `_id`, `userId`
-- `applicationUrl` (validated; consider storing normalized URL)
-- `status`
+- `applicationUrl`
+- `jobDescription` (optional bounded text snippet extracted during analysis, max 4,000 chars)
+- `analysis`: `companyName`, `roleTitle`, `companySize`, `fundingAndOutlook`, `reviewsAndRatings`, `onlinePresenceAndTrust`, `companyOverviewAndGoals`, `recommendation`, `score`, `sources[]` (`{ title, url, kind? }`), `groundedWithSearch`, `companySourcesFound?`, `provider`, `model`, `analyzedAt`
+- `savedJobId` (nullable ref when saved to `saved_jobs`)
+- `expiresAt` (TTL index), `createdAt`
+
+## `saved_jobs`
+Authoritative repository of jobs saved by the user after AI analysis or marked applied via the Chrome extension.
+- `_id`, `userId`
+- `applicationUrl`
+- `source`: `web` | `telegram` | `extension`
+- `status`: `SAVED` | `APPLIED` | `INTERVIEWING` | `REJECTED` | `SKIPPED` | `ARCHIVED`
 - `selectedResumeId` (optional)
-- `currentStep`, `totalSteps` (total may be unknown)
-- `createdAt`, `updatedAt`, `startedAt`, `completedAt`
-- `lastActivityAt`
-- `workerId`, `browserSessionId` (opaque identifiers)
-- `failureCategory`, `safeFailureMessage`
-- `approval`: `{ status, approvedBy, approvedAt, approvalVersion }`
-- `submission`: `{ status, attemptedAt, verifiedAt, confirmationReference? }`
-- `idempotencyKey`
+- `notes` (optional, max 1,000 chars)
+- `jobDescription` (optional, editable, max 4,000 chars; copied from `job_analyses` on save)
+- `jobAnalysis` (optional embedded analysis subdocument)
+- `outreach` (optional): `{ linkedinConnectionNote (≤300), linkedinDm, emailSubject, emailBody, usedProfileKeys[], provider, model, generatedAt }`
+- `appliedAt` (nullable UTC timestamp)
+- `createdAt`, `updatedAt`
 
-Avoid storing raw form values. Do not store credentials, cookies, page source, or full HTML in task documents.
-
-## FormSteps
-- `_id`, `taskId`, `stepIndex`
-- `safeLabel`, `status`
-- `detectedAt`, `completedAt`
-- `fieldIds[]`
-- `checkpointVersion`
-
-## FieldMappings
-- `_id`, `taskId`, `stepIndex`, `fieldId`
-- `fieldType`, `label` (sanitized/length-limited)
-- `profileKey` (allowlisted key only)
-- `mappingKind`: `DIRECT | DERIVED | GENERATED | UNRESOLVED`
-- `confidence`
-- `requiresReview`
-- `status`
-- timestamps
-
-Do not persist actual profile values in mappings.
-
-## TaskCheckpoints
-- `_id`, `taskId`, `version`
-- `currentStep`, `totalSteps`
-- `completedFieldIds[]`
-- safe mapping references and statuses
-- `browserSessionId`
-- `lastCheckpointAt`, `expiresAt`
-- `authStateReference` (encrypted protected reference only, if enabled)
-- `recoveryStatus`
-
-Checkpoint must not contain raw PII values, passwords, OTPs, cookies, or unencrypted browser storage state.
-
-## BrowserAuthStates (optional)
-Store encrypted browser storage state only if a security review approves it. Include user/task ownership, encryption key version, creation/expiry, and revocation metadata. Prefer a dedicated encrypted secret store or encrypted object storage. Do not put raw state in logs or ordinary MongoDB fields.
-
-## AuditEvents
-- `_id`, `userId`, `taskId`
-- `eventType`
-- `occurredAt`
-- safe metadata (no secrets/PII values)
-- actor (`USER | SYSTEM | WORKER`)
-- approval and submission audit records
+## `telegram_link_codes` & `telegram_accounts`
+- `telegram_link_codes`: one-time SHA-256-hashed link codes with `expiresAt` TTL index and `usedAt`.
+- `telegram_accounts`: unique mapping between `userId` and `telegramUserId` with `linkedAt`.
 
 ## Indexes
-- Users: unique normalized email.
-- UserProfiles: unique userId.
-- Resumes: userId + createdAt.
-- AutomationTasks: userId + createdAt; status + updatedAt; unique userId + idempotencyKey where applicable.
-- FormSteps: taskId + stepIndex unique.
-- FieldMappings: taskId + stepIndex + fieldId unique.
-- TaskCheckpoints: taskId + version unique; TTL index on expiresAt only if TTL semantics are appropriate.
-- AuditEvents: taskId + occurredAt and userId + occurredAt.
+- `users`: unique `email`.
+- `refresh_tokens`: unique `tokenHash`, TTL `expiresAt`, `familyId`.
+- `user_profiles`: unique `userId`.
+- `resumes`: `userId + createdAt`.
+- `job_analyses`: `userId + createdAt`, TTL `expiresAt`.
+- `saved_jobs`: `userId + createdAt`, `userId + status + updatedAt`.
+- `telegram_link_codes`: unique `codeHash`, TTL `expiresAt`.
+- `telegram_accounts`: unique `userId`, unique `telegramUserId`.
 
 ## Data lifecycle
-- Define retention for tasks, screenshots, logs, checkpoints, and auth state.
-- Deleting a resume must delete its B2 object and metadata, with safe retry/compensation.
-- Expired checkpoints must not silently restart or submit tasks.
-- User deletion must cascade or schedule deletion of owned objects and records.
+- Deleting a resume deletes all exact-key versions and delete markers in Backblaze B2 (retrying transient failures and keeping `DELETE_PENDING` on persistent error).
+- Pending `job_analyses` expire automatically after 24 hours; once saved, the analysis snapshot lives on `saved_jobs`.
+- Never store passwords, API keys, cookies, raw HTML, or resume bytes in MongoDB.

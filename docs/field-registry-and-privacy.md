@@ -1,9 +1,9 @@
 # Field Registry and Privacy
 
 ## Purpose
-The Field Registry is the policy-controlled bridge between form fields and profile data. It prevents the AI from becoming a data-access layer.
+The Field Registry (`packages/field-registry`, 36 keys matching profile schemas 1:1) is the policy-controlled bridge between user profile data, AI prompts, and Chrome extension autofill. It prevents AI from becoming an unrestricted data-access layer.
 
-## Example definition
+## Policy structure
 ```ts
 interface ProfileFieldDefinition {
   key: string;
@@ -14,48 +14,35 @@ interface ProfileFieldDefinition {
     canUseForAnswerGeneration: boolean;
     requiresUserApproval: boolean;
   };
-  sensitivity: "normal" | "personal" | "sensitive";
+  sensitivity: 'normal' | 'personal' | 'sensitive';
 }
 ```
 
-## Separate permissions
-- `canShareWithAI`: whether the key/description itself may be included in AI context. This does not mean its value may be shared.
-- `canUseForAnswerGeneration`: whether its value may be included in a tightly scoped answer-generation request. Default false.
-- `requiresUserApproval`: whether use of the field must be surfaced for user approval.
-- `sensitivity`: classification for handling, logging, retention, and UI display.
+Users can customize all three flags per key on `/profile` → **Field Registry**. Overrides are stored as a subdocument array (`fieldPolicyOverrides`) on `user_profiles` and merged over server defaults on every request.
 
-## Default policy
-- Actual profile values are not sent to AI.
-- Email, phone, address, salary, and other personal identifiers are not sent to AI for personalized answers.
-- Resume content is never sent to AI.
-- Only the minimum relevant field definitions are sent.
-- Backend resolves values after AI returns a valid allowlisted key.
-- A value is fetched just-in-time for the specific task/field.
-- Never log actual field values.
+## Separate permissions (all actively enforced)
+- **`canShareWithAI`** (metadata only): Controls whether the field's key name and description (e.g. `personal.email`) are sent to AI to match unknown form labels. **Never** shares the actual stored value.
+- **`canUseForAnswerGeneration`** (strict opt-in, defaults to `false` for all 36 keys): Controls whether the field's actual value may be sent to AI for text generation such as **Recruiter Outreach** on `/jobs/:jobId`. Keys left as `No` are strictly excluded by `extractAllowedProfileForGeneration`.
+- **`requiresUserApproval`**: Controls the default checkbox state in the Chrome extension before filling a form. `Required` leaves the field unchecked until the user ticks it (best for salary, gender, DOB, work authorization). `No` pre-checks it for quick autofill.
 
-## Value resolution
-1. Validate task ownership.
-2. Validate mapping key against server-side registry.
-3. Validate field policy and task state.
-4. Read the user's current profile value.
-5. Apply deterministic formatting and type validation.
-6. Return only to the authorized worker for the exact field operation.
-7. Do not persist the resolved value in checkpoint or event records.
+## Default privacy posture
+- Form mapping and job analysis **never** receive actual profile values.
+- Recruiter Outreach sends **zero** profile fields until the user explicitly enables `Value generation = Yes` for specific keys.
+- Resume PDF bytes are **never** sent to AI.
+- Unknown keys fail closed (`canShareWithAI: false`, `canUseForAnswerGeneration: false`, `requiresUserApproval: true`).
+- Logs redact sensitive values, tokens, cookies, API keys, and resume URLs.
 
-## Data categories
-Classify values as normal, personal, or sensitive. The classification must drive policy, not merely UI styling. Sensitive values should generally be unresolved until the user explicitly provides/approves them.
+## Value resolution (Chrome Extension)
+1. Validate user authentication (Bearer token) and ownership.
+2. Validate mapped key against `FIELD_REGISTRY` via `resolveAllowedProfileValue` (blocks `__proto__` and unknown keys).
+3. Resolve the user's current profile value locally in the API.
+4. Set `checkedByDefault = !effectivePolicy.requiresUserApproval`.
+5. Return only to the authenticated extension side panel so the user can review before clicking Fill.
 
-## Screenshots and artifacts
-Screenshots can contain PII, personal accounts, and session details. Store only when needed; restrict access by task owner; encrypt in transit and at rest; use short-lived links; redact where feasible; set retention; never expose via public bucket.
+## Logging redaction
+Pino redacts:
+- `authorization`, `cookie`, `set-cookie`, passwords, JWTs, API keys, service tokens
+- profile fields (`personal`, `education`, `experience`, `skills`, `projects`, `customAnswers`, `email`, `phone`)
+- resume URLs, storage credentials, and file contents
 
-## Logging
-Redact:
-- passwords, OTPs, API keys, OAuth tokens, cookies, auth headers
-- profile values and generated answers
-- resume URLs and file contents
-- browser storage state
-- full HTML and screenshots
-Log opaque IDs, event categories, timing, counts, and safe error summaries.
-
-## User control
-Users must be able to edit profile data, see unresolved fields, review sensitive mappings, select resume, pause/cancel tasks, and approve final submission. Never infer consent from starting a task.
+Log opaque IDs, event names, provider/model names, counts, and redacted error categories only.

@@ -1,111 +1,82 @@
 # Product Requirements
 
 ## 1. Vision
-ApplyMate automates repetitive web-form completion using a user's manually maintained profile. It accepts a direct form URL and works regardless of whether the task originated from the web app, Telegram, or a future API client.
+ApplyMate streamlines the job application workflow from discovery triage through form completion using a user's manually maintained profile:
+1. Analyze any public HTTPS job URL with web-grounded AI before committing time to apply.
+2. Save worthwhile jobs into a clean tracker with notes, status, and saved analysis.
+3. Generate tailored recruiter outreach (LinkedIn connection note, LinkedIn DM, email) using strictly opted-in profile fields.
+4. Autofill job application forms inside the user's own authenticated Chrome session via the Manifest V3 extension — leaving final review and submission in the user's hands.
 
-The product is not initially a job-search engine. Job discovery and job-board integrations are deferred.
+Job discovery and job-board integrations are deferred to Phase 14.
 
 ## 2. Primary user journey
 1. User registers and signs in using email/password.
-2. User maintains profile data manually: contact details, education, work experience, skills, projects, and other reusable answers.
-3. User optionally uploads one or more resumes.
-4. User submits a form URL and chooses a resume if relevant.
-5. ApplyMate validates the URL and creates an automation task.
-6. Browser worker opens the site and inspects the currently visible form.
-7. AI proposes mappings from form fields to allowed profile keys.
-8. Backend validates mappings and resolves values under policy.
-9. Browser fills fields and verifies results.
-10. For multi-step forms, the engine processes one step at a time and checkpoints progress.
-11. If login, MFA, CAPTCHA, or a site-specific interaction is required, task pauses for the user.
-12. User reviews the completed form in the dashboard/remote browser when available.
-13. User explicitly approves final submission.
-14. ApplyMate submits once, verifies the result, and records the outcome.
+2. User maintains profile data manually: personal details, education, work experience, skills, projects, and reusable custom answers.
+3. User configures per-field privacy policies in the **Field Registry** (`Share key with AI`, `Value generation`, `Requires approval`).
+4. User optionally uploads one or more PDF resumes to private Backblaze B2 storage.
+5. User submits a public HTTPS job URL in the web dashboard or Telegram bot.
+6. ApplyMate validates the URL (SSRF protection), fetches safe page metadata/snippet, searches the web via Tavily (including LinkedIn), and returns a concise 6-point AI analysis with score (`1–10`) and source references.
+7. User explicitly saves the analyzed job to **Saved Jobs** (`SAVED`).
+8. On `/jobs/:jobId`, user can edit notes/JD, update status, and optionally generate tailored recruiter outreach messages (with Copy and Regenerate per message).
+9. User opens the job URL in Chrome, opens the ApplyMate extension side panel, previews proposed field mappings, ticks approval-required fields as desired, fills the form (including PDF resume attachment), reviews the live page, and clicks Submit themselves.
+10. User clicks **Mark Applied** in the extension or updates the job status to `APPLIED` / `INTERVIEWING` / etc. in the dashboard.
 
 ## 3. Functional requirements
 ### Authentication and account
-- Email/password registration and login.
-- Email/password registration, login, and logout only.
-- Secure password hashing (bcrypt or a reviewed equivalent).
+- Email/password registration, login, refresh, and logout only (no OAuth or social login).
+- Bcrypt password hashing (`bcryptjs`) and HS256 JWT access tokens + rotating hashed refresh tokens.
 - Authenticated ownership checks on every user-owned resource.
-- Authentication and authorization must prevent account takeover and cross-user data access.
 
-### Profile
-- CRUD for profile sections and reusable answers.
-- User controls which data is reusable and which fields require approval.
+### Profile & Field Registry
+- CRUD for structured profile sections (`personal`, `education`, `experience`, `skills`, `projects`, `customAnswers`).
+- Editable per-user Field Registry policies across all 36 keys.
 - No automatic resume parsing.
-- Profile values are not sent to AI by default.
+- Form mapping never receives actual profile values; outreach generation receives only fields with `canUseForAnswerGeneration === true`.
 
 ### Resume management
-- Upload, list, select, set default, and delete resumes.
+- Upload, list, set default, rename, download (presigned short-lived URL), and permanently delete PDF resumes (max 5 MB, `%PDF-` signature validation).
 - Private Backblaze B2 objects; MongoDB stores metadata and object key only.
-- Resume bytes are used for upload controls only and never sent to the LLM.
-- Support task-specific resume selection.
+- Resume bytes are used solely for browser file-input attachment and never sent to AI.
 
-### Direct URL automation
-- Accept a user-supplied URL.
-- Validate protocol, host, redirects, DNS/IP resolution, and block private, loopback, link-local, metadata-service, and otherwise prohibited destinations to mitigate SSRF.
-- Browser worker must revalidate destination after redirects and DNS changes.
-- Do not assume a website is supported merely because it renders.
-- Respect site terms and access controls.
+### AI Job Analysis
+- Accept public HTTPS job URLs from the web app or Telegram bot.
+- Block private, loopback, link-local, metadata, and non-HTTPS destinations (SSRF protection) and revalidate redirects.
+- Disambiguate real hiring company from job-board wrappers (JSON-LD `hiringOrganization.name`, slug fallback).
+- Provide 6 concise points: Company Size, Funding & Outlook, Reviews & Ratings, Online Presence & Trust, About/Goals/Culture, and Recommendation + Score (`1–10`), separating Company Sources from Job Platform References.
 
-### Form understanding and mapping
-- Detect visible labels, field types, required status, options, grouping, and stable field identifiers.
-- AI returns structured mapping suggestions only.
-- Backend enforces allowlisted profile keys and field policies.
-- Low-confidence and sensitive mappings require user review.
-- Unknown fields remain unresolved; do not fabricate answers.
+### Saved Jobs & Recruiter Outreach
+- Statuses: `SAVED`, `APPLIED`, `INTERVIEWING`, `REJECTED`, `SKIPPED`, `ARCHIVED`.
+- Editable notes and job description (`jobDescription`, pre-filled from analysis snippet when available).
+- On-demand generation of 3 tailored outreach messages: LinkedIn connection note (`≤ 300` chars), LinkedIn DM, and Recruiter Email (`subject` + `body`), each with independent Copy and Regenerate controls.
 
-### Execution
-- Fill text, select, checkbox, radio, date, and supported custom controls.
-- Upload selected resume through a file input.
-- Verify field state after filling.
-- Support dynamic and conditional fields where practical.
-- Support multi-step forms and re-detection after each transition.
-- Pause safely when user action is required.
-
-### Review and submission
-- Provide a clear review state and unresolved-field list.
-- User must approve the specific task's final submission.
-- Record approver, timestamp, task, and approval version.
-- Submit once and verify success.
-- If outcome is ambiguous, mark `UNKNOWN`; inspect before any retry.
-
-### Recovery
-- Persist progress after meaningful field/step changes.
-- Reuse a live browser page when available.
-- Release idle browser resources after a configurable grace period.
-- On resume, restore authentication if still valid, revisit the form, inspect server-side draft state, reconstruct fields from mappings and current profile values, then verify.
-- If the site cannot restore state, ask the user to relogin or restart.
+### Chrome Extension (Manifest V3)
+- Stateless Bearer-token authentication with the API.
+- Extracts sanitized visible DOM metadata (no hidden/password values, no scripts).
+- AI proposes mappings to allowlisted Field Registry keys; backend resolves permitted values and sets `checkedByDefault` based on `requiresUserApproval`.
+- Fills standard inputs, selects, checkboxes, radios, repeating Experience/Education sections, and attaches PDF resumes via `DataTransfer`.
+- Never clicks final Submit automatically.
 
 ### Notifications and interfaces
-- Web dashboard for profile, resumes, task creation, progress, review, and history.
-- Telegram bot as an optional adapter in its roadmap phase.
-- Notifications must not expose sensitive field values.
+- Web dashboard for job analysis, saved jobs, outreach, profile, Field Registry, resumes, and Telegram linking.
+- Telegram bot as an optional thin API client for `/start`, `/link <code>`, `/analyze <https://url>`, plain HTTPS URL auto-analysis, and saving jobs.
 
 ## 4. Non-functional requirements
 - Privacy by design and least privilege.
-- Explicit, auditable user approval before submission.
-- Resilient to worker restarts and browser loss.
-- Bounded retries and timeouts.
-- Single active browser session on initial 1 GB VM.
-- Observable task lifecycle without logging personal values.
-- Testable engine independent of UI and Telegram.
-- Clear failure messages and resumability.
+- Strict Zod validation at every API and AI boundary.
+- Bounded retries and timeouts with free-tier LLM fallback chain.
+- Zero leakage of secrets, tokens, or PII in logs.
+- User stays in control of final form submission.
 
 ## 5. Out of scope initially
-- Job discovery, job recommendations, and job-board crawling.
-- Automatic final submission.
-- CAPTCHA or anti-bot bypass.
+- Job discovery, recommendations, and job-board crawling (deferred to Phase 14).
+- Automatic final form submission.
+- CAPTCHA, MFA, or anti-bot bypass.
 - Resume parsing or AI extraction from resume files.
-- Guaranteed support for every website or custom widget.
-- Multi-browser concurrency on the 1 GB VM.
-- Unattended login/MFA handling.
+- Guaranteed support for every custom web widget.
 
 ## 6. Product success measures
-- Percentage of supported forms completed without manual field correction.
-- Field-level verification success rate.
-- Recovery success after worker/browser restart.
-- Duplicate/accidental submission count (target: zero).
-- Median time to complete a supported form.
-- Resource use and crash rate on the browser VM.
-- Percentage of tasks ending with a clear, actionable status.
+- Accurate company disambiguation and clickable source grounding on AI job analyses.
+- Field-level autofill accuracy in Chrome without overwriting manual edits.
+- Zero accidental/unapproved submissions.
+- High signal-to-noise recruiter outreach tailored cleanly within LinkedIn's 300-char limit.
+- Zero leakage of non-opted-in profile fields to AI.

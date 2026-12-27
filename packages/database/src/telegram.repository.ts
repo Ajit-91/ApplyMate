@@ -1,6 +1,4 @@
-import type { AutomationEvent } from '@applymate/shared-types';
 import { Types } from 'mongoose';
-import { TaskEventModel } from './models/task-event.model.js';
 import { TelegramAccountModel, TelegramLinkCodeModel } from './models/telegram.model.js';
 
 export interface TelegramLinkCodeRecord {
@@ -126,59 +124,5 @@ export class MongooseTelegramRepository implements TelegramRepository {
     if (!Types.ObjectId.isValid(userId)) return false;
     const res = await TelegramAccountModel.deleteOne({ userId: new Types.ObjectId(userId) }).exec();
     return res.deletedCount === 1;
-  }
-}
-
-export interface TaskEventRepository {
-  append(userId: string, event: AutomationEvent): Promise<void>;
-  listByTaskForUser(
-    taskId: string,
-    userId: string,
-    sinceIso?: string,
-    limit?: number,
-  ): Promise<AutomationEvent[]>;
-}
-
-export class MongooseTaskEventRepository implements TaskEventRepository {
-  async append(userId: string, event: AutomationEvent): Promise<void> {
-    await TaskEventModel.create({
-      taskId: event.taskId,
-      userId,
-      type: event.type,
-      occurredAt: new Date(event.occurredAt),
-      ...(event.stepIndex !== undefined ? { stepIndex: event.stepIndex } : {}),
-      ...(event.fieldId ? { fieldId: event.fieldId } : {}),
-      ...(event.status ? { status: event.status } : {}),
-      summary: event.summary,
-    });
-  }
-
-  async listByTaskForUser(
-    taskId: string,
-    userId: string,
-    sinceIso?: string,
-    limit = 100,
-  ): Promise<AutomationEvent[]> {
-    const query: Record<string, unknown> = { taskId, userId };
-    if (sinceIso) {
-      const parsed = new Date(sinceIso);
-      if (!Number.isNaN(parsed.getTime())) {
-        query.occurredAt = { $gt: parsed };
-      }
-    }
-    const docs = await TaskEventModel.find(query)
-      .sort({ occurredAt: 1 })
-      .limit(limit)
-      .lean()
-      .exec();
-    return docs.map((d) => ({
-      taskId: d.taskId,
-      type: d.type,
-      occurredAt: d.occurredAt.toISOString(),
-      ...(d.stepIndex !== undefined ? { stepIndex: d.stepIndex } : {}),
-      ...(d.fieldId ? { fieldId: d.fieldId } : {}),
-      ...(d.status ? { status: d.status as NonNullable<AutomationEvent['status']> } : {}),
-      summary: d.summary,
-    }));
   }
 }

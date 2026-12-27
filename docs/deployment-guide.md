@@ -1,73 +1,48 @@
-# Deployment Guide (Target Architecture)
-
-This is a deployment direction, not a claim that the infrastructure has already been provisioned.
+# Deployment Guide
 
 ## Services
-| Service | Host |
+| Service | Recommended Host |
 |---|---|
-| React frontend | Render |
-| Express API | Render |
+| React frontend (`apps/web`) | Render (Static Site) |
+| Express API (`apps/api`) | Render (Web Service) |
+| Telegram bot (`apps/telegram-bot`) | Render (Background Worker) or small Node host (optional) |
 | MongoDB | MongoDB Atlas |
-| Queue | Upstash Redis |
-| Resume storage | Backblaze B2 |
-| Browser worker | Oracle Cloud Ubuntu VM, 1 GB |
-| AI | Gemini API |
-| Telegram bot | Render or another small Node host, later phase |
+| Resume storage | Backblaze B2 (private bucket) |
+| AI & search | Gemini API, Groq API, Tavily Search API (optional OpenRouter) |
+| Chrome Extension (`apps/extension`) | Built locally (`apps/extension/dist`) and loaded in Chrome |
+
+No Redis, Upstash, separate browser worker host, or Docker containers are required.
 
 ## Environment configuration
-Use validated environment variables. Maintain `.env.example` with placeholders only.
+Copy `.env.example` to `.env` locally (never commit `.env`), or configure equivalent variables in Render:
 
-Likely variables:
-- `NODE_ENV`, `PORT`, `PUBLIC_APP_URL`, `API_BASE_URL`
-- `MONGODB_URI`
-- `REDIS_URL`
-- `JWT_*` or session secrets (depending on approved auth design)
-- No Google OAuth credentials are required.
-- `GEMINI_API_KEY`, `GEMINI_MODEL`
-- `B2_ENDPOINT`, `B2_BUCKET`, `B2_KEY_ID`, `B2_APPLICATION_KEY`
-- worker service credentials / signing keys
-- remote-view gateway configuration, only if enabled
+- **Core:** `NODE_ENV`, `LOG_LEVEL`, `PORT`, `PUBLIC_APP_URL`, `API_BASE_URL`, `VITE_API_BASE_URL`
+- **Database:** `MONGODB_URI`
+- **Auth:** `JWT_ACCESS_SECRET` (min 32 chars in production), `JWT_ACCESS_TTL_SECONDS`, `JWT_REFRESH_TTL_SECONDS`, `BCRYPT_COST` (min 10 in production), `AUTH_RATE_LIMIT_WINDOW_MS`, `AUTH_RATE_LIMIT_MAX`
+- **AI & Search:** `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS`, `GEMINI_TIMEOUT_MS`, `GEMINI_MAX_RETRIES`, `AI_MAPPING_CONFIDENCE_THRESHOLD`, `TAVILY_API_KEY`, `GROQ_API_KEY`, `GROQ_MODEL`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`
+- **Storage (Backblaze B2):** `B2_ENDPOINT`, `B2_REGION`, `B2_BUCKET`, `B2_KEY_ID`, `B2_APPLICATION_KEY`, `RESUME_UPLOAD_URL_TTL_SECONDS`, `RESUME_DOWNLOAD_URL_TTL_SECONDS`
+- **Telegram (optional):** `TELEGRAM_BOT_TOKEN`, `TELEGRAM_SERVICE_TOKEN`, `TELEGRAM_LINK_TTL_SECONDS`
 
-Never commit real values.
-
-## Oracle browser worker
-- Ubuntu minimal installation.
-- Dedicated non-root worker account.
-- Install supported Node.js LTS; use the npm version bundled with Node.js.
-- Install Playwright Chromium dependencies and browser.
-- Configure systemd or another process supervisor.
-- Configure firewall to allow only required outbound and authenticated inbound traffic.
-- Do not expose VNC or DevTools ports.
-- Enforce one active browser session initially.
-- Monitor memory, CPU, disk, and OOM events.
-- Add swap only as an emergency buffer; it is not a substitute for RAM.
-
-## Remote viewer prototype
-Only enable after headless automation is stable:
-- Xvfb
-- x11vnc bound to localhost/private interface
-- noVNC + websockify
-- authenticated HTTPS/WSS gateway
-- short-lived per-task token and ownership validation
-- cleanup on timeout/cancel
-Benchmark memory before production use. If resource consumption is too high, disable remote streaming and use a different human-intervention design.
+No Google OAuth credentials are used or supported.
 
 ## Render
-- Deploy API and frontend separately or as a deliberate combined service.
-- Configure health/readiness endpoints.
-- Keep worker credentials separate.
-- Configure CORS narrowly.
-- Use HTTPS.
-- Do not run long browser jobs inside the web/API process.
+- Configure `/health` and `/ready` health checks on the API service.
+- Set `PUBLIC_APP_URL` and `API_BASE_URL` accurately for CSRF/CORS checks.
+- Enable HTTPS and keep `NODE_ENV=production` so secure cookies and strict env checks are enforced.
+- Build command: `npm ci && npm run build`.
+- Start API: `npm run start:api`.
+- Configure Backblaze B2 Native CORS rules to allow `PUT` uploads from `PUBLIC_APP_URL`.
 
-## MongoDB and Redis
-- Network/access restrictions and least-privilege credentials.
-- Redis is queue/coordination, not durable task truth.
-- Persist task state/checkpoints in MongoDB.
-- Use queue retry settings carefully; task-level state machine is authoritative.
+## Chrome Extension
+- Build with `npm run build --workspace=@applymate/extension`.
+- Load `apps/extension/dist` unpacked at `chrome://extensions`.
+- Set the API base URL in the extension sign-in screen to your local or deployed API URL.
 
 ## CI/CD
-- GitHub Actions: install, lint, typecheck, unit tests, integration tests, build.
-- Deploy only after required checks.
-- Keep production secrets in host secret management.
-- Use separate development/staging/production resources where feasible.
+GitHub Actions (`.github/workflows/ci.yml`) runs on push/PR to `main`:
+1. `npm ci`
+2. `npm run format:check`
+3. `npm run lint`
+4. `npm run typecheck`
+5. `npm run test`
+6. `npm run build`

@@ -1,78 +1,52 @@
 # Security Guidelines
 
 ## Threat model
-Protect user accounts, profile values, resumes, browser sessions, task approvals, worker infrastructure, and third-party websites. Treat form content and model output as untrusted.
+Protect user accounts, profile data, resumes, saved jobs, Telegram links, and API credentials. Treat all fetched web pages, job descriptions, form labels, and AI model outputs as untrusted input.
 
 ## Authentication and authorization
-- Hash passwords with an appropriate bcrypt work factor.
-- Use secure, HttpOnly, SameSite cookies if cookie-based sessions are selected; implement CSRF protection.
-- Use email/password authentication only; do not add OAuth flows or social-login providers.
-- Enforce resource ownership in every API and worker operation.
-- Use rate limits and abuse controls.
-- Do not trust client-provided user IDs or Telegram usernames.
+- Email/password authentication only; no OAuth or social login.
+- Hash passwords with `bcryptjs` (configurable `BCRYPT_COST`, default `12`, min `10` in production).
+- Short-lived HS256 JWT access tokens (`am_access` `HttpOnly; SameSite=Lax; Secure` cookie for web; `Authorization: Bearer` for the Chrome extension).
+- Rotating opaque refresh tokens stored as SHA-256 hashes in MongoDB with TTL expiry and family revocation on replay.
+- Origin/Referer CSRF protection on cookie-authenticated mutations.
+- Rate limiting on authentication endpoints.
+- Enforce user ownership on every API, resume, saved-job, outreach, and Telegram query. Never trust client-supplied `userId` or Telegram usernames.
 
-## SSRF and browser isolation
-- Accept only intended URL schemes.
-- Resolve and validate all DNS records; block private, loopback, link-local, reserved, multicast, and metadata IPs.
-- Revalidate redirects and DNS changes.
-- Restrict worker network egress where practical.
-- Do not expose cloud metadata or worker filesystem to target pages.
-- Do not let user/model input become shell commands or arbitrary browser scripts.
+## SSRF protection (Job Analysis URL fetching)
+- Accept `https://` URLs only.
+- Resolve all DNS A/AAAA records; block localhost, private, link-local, loopback, multicast, reserved, and cloud metadata IP ranges.
+- Handle redirects manually (max 2 hops) and revalidate every target URL.
+- Enforce fetch timeout (5s) and max response body size (256 KB).
+- Never pass user URLs or fetched content to shells or eval.
 
 ## Secrets
-- Use environment/secret management.
-- Separate secrets by environment.
-- Rotate credentials and use least privilege.
-- Never commit `.env` files.
-- Never log secrets, auth headers, cookies, OTPs, or storage state.
-- Avoid passing long-lived credentials in queue payloads.
+- Keep secrets in environment variables / host secret stores.
+- Never commit `.env` files. Maintain `.env.example` with placeholders only.
+- Redact API keys (`AIza...`, `gsk_...`, `tvly-...`) in AI fallback error details.
+- Never log secrets, auth headers, cookies, refresh tokens, or profile values.
 
-## Backblaze B2
-- Private bucket.
-- Narrow-scoped application key.
-- Random object keys; do not use user filenames as storage paths.
-- Validate extension, MIME, file signature, size, and ownership.
-- Short-lived download/upload authorization.
-- Delete object and metadata safely.
-- Never expose permanent public resume URLs.
+## Backblaze B2 (Resume Storage)
+- Private bucket and narrowly scoped application key.
+- Random object keys; never use user filenames as storage paths.
+- PDF only (`application/pdf`), max 5 MB, `%PDF-` magic-byte verification.
+- Short-lived presigned upload/download URLs only; never public permanent URLs.
+- Permanent deletion removes exact-key object versions and delete markers.
 
-## Browser and remote view
-- Never expose DevTools or VNC ports publicly.
-- Use HTTPS/WSS through a secure proxy/gateway.
-- Short-lived, revocable, task-scoped access token.
-- Check user ownership on viewer connection.
-- Isolate browser contexts and profiles per task/user.
-- Terminate stale sessions.
-- Protect auth state at rest.
-- Remote viewer must not grant host shell or filesystem access.
+## Chrome Extension (MV3)
+- Stateless Bearer tokens; `chrome-extension://` CORS never enables credentialed cookies.
+- On-demand DOM extraction only; ignores hidden/password values and script contents.
+- Never executes AI-generated selectors, code, or scripts.
+- Approval-required fields start unchecked.
+- Never clicks final Submit buttons automatically.
 
 ## AI safety
-- Form/page content is untrusted prompt-injection input.
-- Model output is untrusted and schema-validated.
-- Allowlist profile keys.
-- Never execute model-generated code, selectors, commands, or scripts.
-- Do not send resume content or profile values by default.
-- Enforce policies in backend code.
+- Treat form metadata, job descriptions, web snippets, and URLs as untrusted prompt-injection input.
+- Validate all AI output strictly with Zod and allowlists.
+- Form mapping and job analysis receive zero profile values.
+- Recruiter Outreach sends only fields explicitly opted in via `canUseForAnswerGeneration === true`.
+- Sanitize all source URLs to safe `http/https` links only.
 
-## Submission safety
-- Explicit task-specific approval.
-- Atomic state transition and audit log.
-- No automatic final submit.
-- No blind retry after ambiguous result.
-- Sensitive fields require review.
-
-## Privacy and retention
-- Minimize collected and stored data.
-- Redact logs.
-- Encrypt sensitive data at rest and in transit.
-- Restrict screenshots and set retention.
-- Define deletion behavior for user, resume, task, and auth state.
-- Use synthetic test data.
-
-## Operational security
-- Patch OS/browser/dependencies.
-- Run worker with least-privilege OS account.
-- Keep firewall restrictive.
-- Monitor disk, memory, CPU, process count, and queue depth.
-- Keep backups and test restoration.
-- Document incident response and credential rotation.
+## Privacy and testing
+- Minimize stored data; use synthetic data exclusively in tests and fixtures.
+- Redact PII, tokens, and secrets in Pino logs.
+- Keep dependencies audited (`npm audit`) and patched.

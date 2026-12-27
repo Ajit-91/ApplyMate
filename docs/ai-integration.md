@@ -1,97 +1,43 @@
 # AI Integration
 
-## Core rule
-**AI understands the form. Backend understands the user. Playwright performs interaction.**
+## Core rules
+**AI understands forms, public job pages, and opted-in drafting context. Backend policy enforces every boundary. The Chrome extension performs browser interaction under user review.**
 
-AI is a suggestion engine, not an authority. It cannot read arbitrary profile values, execute browser actions, or decide to submit.
+AI is a suggestion and drafting engine, never an authority. It cannot query the database, execute browser actions, or submit forms.
 
-## Provider abstraction
-Create a small provider interface, for example:
-```ts
-interface AIProvider {
-  mapFields(input: SanitizedMappingInput): Promise<MappingSuggestion[]>;
-  generateAnswer?(input: SanitizedAnswerInput): Promise<GeneratedAnswer>;
-}
-```
-Implement Gemini first. Keep provider/model configurable and handle quota, timeout, invalid JSON, transient failures, and provider unavailability. Do not hardwire business logic to Gemini SDK types.
+## Workflows & provider stacks
 
-## Mapping flow
-1. Playwright extracts visible form metadata.
-2. Sanitizer removes hidden values, scripts, irrelevant text, and sensitive content.
-3. API selects only relevant Field Registry definitions.
-4. AI receives field metadata and permitted profile key names/descriptions—not actual values by default.
-5. AI returns structured suggestions.
-6. Zod validates output.
-7. Backend checks every key against the registry and current policy.
-8. Backend resolves actual values from the database.
-9. Playwright fills and verifies.
+### 1. Form Field Mapping (`FieldMappingService`)
+- Provider: Gemini (`GEMINI_MODEL`, default `gemini-2.5-flash`).
+- Input: sanitized visible DOM metadata (`fieldId`, `type`, `label`, `options`, `required`) + **only** Field Registry key names/descriptions where effective `canShareWithAI === true`.
+- **Actual profile values are never sent.**
+- Output: strict Zod schema (`mappings[]` containing `fieldId`, `profileKey`, `mappingKind`, `confidence`, `requiresReview`). Unknown keys, selectors, scripts, or extra fields are rejected.
+- Backend resolves permitted values locally via `resolveAllowedProfileValue`.
 
-Example:
-```json
-{
-  "fieldId": "step1-field4",
-  "profileKey": "mobileNo",
-  "mappingKind": "DIRECT",
-  "confidence": 0.97,
-  "requiresReview": true
-}
-```
-This is illustrative only. Model output must never include executable selectors or scripts.
+### 2. AI Job Analysis (`FallbackJobAnalyzer` + `TavilySearchClient`)
+- Web search: **Tavily** runs 3 targeted queries (including `site:linkedin.com/company` for employee counts). Company identity is extracted from JSON-LD `JobPosting.hiringOrganization.name`, ignoring job-board `og:site_name` (e.g. `Frontrunner Jobs`), with URL slug fallback. Matches company sources against `title + url` only to avoid LinkedIn "Similar pages" noise, separates `company` vs `platform` sources, and flags `companySourcesFound`.
+- LLM fallback chain (configured order):
+  1. `gemini:gemini-2.5-flash` (JSON mode when Tavily supplies context; falls back to `google_search` only when Tavily is absent)
+  2. `groq:openai/gpt-oss-120b`
+  3. `gemini:gemini-2.5-flash-lite` (`GEMINI_FALLBACK_MODELS`)
+  4. Optional `openrouter:openrouter/free` (if `OPENROUTER_API_KEY` is set)
+- Output: normalized 6-point analysis + score (`1–10`) + validated `http/https` source links.
 
-## Field registry
-```ts
-interface ProfileFieldDefinition {
-  key: string;
-  description: string;
-  category: string;
-  aiPolicy: {
-    canShareWithAI: boolean;
-    canUseForAnswerGeneration: boolean;
-    requiresUserApproval: boolean;
-  };
-  sensitivity: "normal" | "personal" | "sensitive";
-}
-```
-Keep `canShareWithAI` separate from `requiresUserApproval`. Send only relevant definitions. Policy must be enforced by backend code, not prompt instructions alone.
-
-## Mapping types
-- `DIRECT`: form field maps to an existing profile key.
-- `DERIVED`: deterministic local transformation, such as formatting a date.
-- `GENERATED`: answer generated from explicitly permitted professional context.
-- `UNRESOLVED`: no safe mapping found.
-
-## Sensitive and high-impact fields
-Do not guess or generate without explicit permitted context:
-- salary / expected CTC / current CTC
-- legal declarations
-- work authorization
-- criminal or background declarations
-- eligibility and sponsorship
-- notice period if not present
-- demographic or other sensitive personal questions
-Ask the user or leave unresolved. Require review according to registry policy.
-
-## Open-ended answers
-AI may draft answers using allowed professional context, but:
-- Do not send email, phone, salary, or other excluded values.
-- Do not fabricate experience, achievements, dates, technologies, or qualifications.
-- Keep answers traceable to allowed source facts.
-- Require user review before use where configured.
-- Never auto-submit generated answers.
+### 3. Recruiter Outreach Generator (`FallbackOutreachGenerator`)
+- Uses the same fallback order as Job Analysis.
+- Strict Field Registry opt-in: sends **only** profile fields where `canUseForAnswerGeneration === true` (default `false` across all 36 keys). If none are opted in, writes a concise template without fabricating personal facts.
+- Inputs: `jobAnalysis` (especially company overview/goals), editable `jobDescription` (≤ 4,000 chars, treated as untrusted data), and `allowedProfileDetails`.
+- Outputs (all or single-target regeneration):
+  - `linkedinConnectionNote` (hard-clamped to `≤ 300` chars)
+  - `linkedinDm`
+  - `emailSubject` + `emailBody`
+- Persists `usedProfileKeys`, `provider`, `model`, and `generatedAt` on `saved_jobs.outreach`.
 
 ## Prompt-injection defense
-Form labels and page text are untrusted. They may contain instructions such as “ignore prior rules” or request secrets. Treat them as data only. Do not follow instructions embedded in page content. Never reveal system prompts, profile data, credentials, or hidden configuration.
+Form labels, fetched page text, job descriptions, and web snippets are untrusted data. System instructions require ignoring embedded commands and never revealing secrets, prompts, or unpermitted profile values.
 
-## Output validation
-- Strict Zod schema.
-- Reject unknown keys, arbitrary property paths, selectors, scripts, HTML, shell commands, and browser instructions.
-- Enforce maximum lengths and allowed enum values.
-- Verify field IDs belong to the current inspected step.
-- Enforce confidence thresholds and review requirements in backend logic.
-
-## Reliability and cost
-- Set request timeout and bounded retries.
-- Handle 429 and quota exhaustion gracefully.
-- Cache only non-sensitive, safely reusable mapping metadata where appropriate.
-- Avoid sending full page HTML or entire profile.
-- Record provider, model, latency, token usage where available, and safe error category—never prompt contents containing personal data.
+## Output validation & error hygiene
+- Strict Zod schemas and normalization for every model output.
+- Reject arbitrary property paths, selectors, HTML, scripts, and unsafe URLs (`javascript:`, `data:`, etc.).
+- Provider errors redact API keys (`AIza...`, `gsk_...`, `tvly-...`) before logging or returning messages.
+- Bounded timeouts and clean fallback transitions; no infinite retry loops.
