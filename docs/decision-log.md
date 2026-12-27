@@ -2,7 +2,7 @@
 
 | Decision | Current choice | Notes |
 |---|---|---|
-| Product priority | AI job analysis, saved-job tracking, outreach & extension autofill | Job discovery deferred to Phase 14 |
+| Product priority | AI job analysis, saved-job tracking, outreach & extension autofill | Job discovery deferred to Phase 13 |
 | Package manager | npm workspaces | Use npm consistently; no pnpm/Yarn lockfiles |
 | Auth | Email/password only | Short-lived HS256 JWT + rotating SHA-256-hashed refresh token in MongoDB |
 | Password hashing | bcrypt (`bcryptjs`) | Standard `$2b$` hashes, configurable cost (default 12), no native addon required |
@@ -15,7 +15,7 @@
 | Field Registry overrides | Per-user `fieldPolicyOverrides` array in `user_profiles` | All 3 flags actively enforced: `canShareWithAI`, `canUseForAnswerGeneration` (opt-in outreach), `requiresUserApproval` |
 | AI job analysis | Tavily (incl. LinkedIn + company/platform split) + `gemini:gemini-2.5-flash` → `groq:openai/gpt-oss-120b` → `gemini:gemini-2.5-flash-lite` → optional `openrouter:openrouter/free` | Free web-grounded 6-point analysis before saving jobs (web & Telegram) |
 | Recruiter outreach | On-demand generation on `/jobs/:jobId` | LinkedIn connection note (`≤ 300` chars), LinkedIn DM, and Email with per-card Copy & Regenerate; strict `canUseForAnswerGeneration` opt-in |
-| Interview prep roadmap | Planned Phases 10–13 (`NOT_STARTED`) | Interview Brief & Prep Pack, opt-in Profile-to-JD Gap & STAR Mapper, Salary & Offer Prep Card, and Telegram Interview Reminders |
+| Interview prep roadmap | Phases 10–12 (`APPROVED` / `DONE`) | Interview Brief & Prep Pack, opt-in Profile-to-JD Gap & STAR Mapper, and Salary & Offer Prep Card |
 | Hosting | Render API/web | No separate background worker host or queue required |
 | Bot | grammY | Account linking (`/link`), AI Job Analysis (`/analyze` or plain HTTPS URL), and inline Save to Jobs button |
 | User submission | Explicit user action in Chrome | Extension never clicks final Submit |

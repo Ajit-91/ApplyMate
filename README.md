@@ -98,12 +98,8 @@ Fallback order for Job Analysis & Recruiter Outreach: `gemini:gemini-2.5-flash` 
 Run `npm run build` (or `npm run build --workspace=@applymate/extension`) and load **`apps/extension/dist`** unpacked via `chrome://extensions`.
 
 ## Planned Next Phases (see `docs/phase-wise-roadmap.md`)
-- **Phase 10:** Interview Brief & Prep Pack (when status = `INTERVIEWING`)
-- **Phase 11:** Opt-in Profile-to-JD Gap & STAR Story Mapper
-- **Phase 12:** Salary & Offer Prep Card
-- **Phase 13:** Telegram Interview Reminders
-- **Phase 14:** Job discovery (deferred)
-- **Phase 15:** Production hardening
+- **Phase 13:** Job discovery (deferred)
+- **Phase 14:** Production hardening
 
 ## Authoritative Docs
 - `AGENTS.md` — mandatory implementation instructions.

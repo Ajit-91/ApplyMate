@@ -7,7 +7,7 @@ ApplyMate streamlines the job application workflow from discovery triage through
 3. Generate tailored recruiter outreach (LinkedIn connection note, LinkedIn DM, email) using strictly opted-in profile fields.
 4. Autofill job application forms inside the user's own authenticated Chrome session via the Manifest V3 extension — leaving final review and submission in the user's hands.
 
-Job discovery and job-board integrations are deferred to Phase 14.
+Job discovery and job-board integrations are deferred to Phase 13.
 
 ## 2. Primary user journey
 1. User registers and signs in using email/password.
@@ -68,7 +68,7 @@ Job discovery and job-board integrations are deferred to Phase 14.
 - User stays in control of final form submission.
 
 ## 5. Out of scope initially
-- Job discovery, recommendations, and job-board crawling (deferred to Phase 14).
+- Job discovery, recommendations, and job-board crawling (deferred to Phase 13).
 - Automatic final form submission.
 - CAPTCHA, MFA, or anti-bot bypass.
 - Resume parsing or AI extraction from resume files.

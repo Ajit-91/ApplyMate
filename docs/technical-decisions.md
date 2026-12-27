@@ -30,7 +30,7 @@ These are the current approved decisions. Do not silently replace them.
 - `llama-3.3-70b-versatile` was deprecated on Groq on August 16, 2026; default is `openai/gpt-oss-120b`.
 - AI never receives actual profile values for form mapping or job analysis. For **Recruiter Outreach** (and future Phase 11 STAR Story mapping), strict opt-in applies via Field Registry `canUseForAnswerGeneration` (default `false`).
 - Resume parsing is not required.
-- Job discovery is deferred to Phase 14.
+- Job discovery is deferred to Phase 13.
 
 ## Resolved decisions
 - **Authentication strategy:** Short-lived HS256 JWT access tokens (`jose`) via `HttpOnly; SameSite=Lax` cookie (`am_access`, `Secure` in production; `Authorization: Bearer` for extension/non-cookie API clients) + opaque 256-bit refresh tokens stored as SHA-256 hashes in MongoDB (`refresh_tokens` with TTL expiry, atomic rotation, and family revocation on replay). Origin/Referer CSRF check protects cookie-authenticated mutations.
@@ -43,4 +43,4 @@ These are the current approved decisions. Do not silently replace them.
   - `canUseForAnswerGeneration`: strict opt-in controlling which profile fields are sent to AI for Recruiter Outreach generation (defaults to `false`).
   - `requiresUserApproval`: controls default checkbox state in the Chrome extension.
 - **AI Job Analysis company disambiguation:** Extracts JSON-LD `JobPosting.hiringOrganization.name`, ignores job-board `og:site_name` (e.g. `Frontrunner Jobs`), falls back to URL slug parsing, searches LinkedIn (`site:linkedin.com/company`), matches company identity against `title + url` only, separates `company` vs `platform` sources, and explicitly warns when `companySourcesFound === false`.
-- **Upcoming Interview Prep phases (Phases 10–13):** Approved for future implementation — Interview Brief & Prep Pack, opt-in Profile-to-JD Gap & STAR Story Mapper, Salary & Offer Prep Card, and Telegram Interview Reminders.
+- **Interview Prep phases (Phases 10–12):** Implemented — Interview Brief & Prep Pack, opt-in Profile-to-JD Gap & STAR Story Mapper, and Salary & Offer Prep Card.

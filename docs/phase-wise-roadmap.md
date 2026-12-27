@@ -95,19 +95,7 @@ Acceptance:
 Tests: mocked Tavily + LLM tests, privacy assertion, UI rendering test.
 Stop for approval.
 
-### Phase 13 — Telegram Interview Reminders (`NOT_STARTED`)
-Scope:
-- Optional interview schedule fields (`scheduledAt` UTC, `roundName`, `meetingNote`) on `saved_jobs`.
-- Lightweight DB-backed scheduler sending Telegram reminders via the linked bot **24 hours** and **1 hour** before the scheduled interview with concise prep highlights and a `/jobs/:jobId` link.
-- Idempotent deduplication via persisted `remindersSent` markers.
-Acceptance:
-- Reminders only send to the linked owner's Telegram account.
-- Editing/cancelling resets or cancels pending reminders.
-- No sensitive profile values in Telegram payloads.
-Tests: time-window unit tests, deduplication tests, Telegram API client tests, UTC handling tests.
-Stop for approval.
-
-### Phase 14 — Job discovery (deferred) (`NOT_STARTED`)
+### Phase 13 — Job discovery (deferred) (`NOT_STARTED`)
 Scope:
 - Authorized source integrations, job normalization, filtering/matching, deduplication.
 - Analyze/save directly into `saved_jobs`.
@@ -116,7 +104,7 @@ Acceptance:
 - Direct URL analysis & extension workflow remain usable independently.
 Stop for approval.
 
-### Phase 15 — Production hardening (`NOT_STARTED`)
+### Phase 14 — Production hardening (`NOT_STARTED`)
 Scope:
 - Security review, monitoring, backups, retention, incident response.
 - Performance and cost optimization (Tavily/AI caching, rate limiting).
@@ -132,6 +120,5 @@ Stop for approval.
 - **Phase 10 — Interview Brief & Prep Pack:** `APPROVED`
 - **Phase 11 — Profile-to-JD Gap & STAR Story Mapper:** `APPROVED`
 - **Phase 12 — Salary & Offer Prep Card:** `DONE` (awaiting user approval before Phase 13)
-- **Phase 13 — Telegram Interview Reminders:** `NOT_STARTED`
-- **Phase 14 — Job discovery (deferred):** `NOT_STARTED`
-- **Phase 15 — Production hardening:** `NOT_STARTED`
+- **Phase 13 — Job discovery (deferred):** `NOT_STARTED`
+- **Phase 14 — Production hardening:** `NOT_STARTED`
