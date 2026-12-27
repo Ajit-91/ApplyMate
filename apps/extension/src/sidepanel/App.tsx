@@ -9,6 +9,7 @@ import { OutreachSection, type OutreachApiAdapter } from '@applymate/ui';
 import { humanizeLabel } from '../content/dom-extractor';
 import type { FillOutcome, ResumeAttachmentPayload } from '../content/form-filler';
 import {
+  DEFAULT_API_BASE_URL,
   downloadResumeAsBase64,
   extensionLogin,
   extensionLogout,
@@ -31,7 +32,6 @@ export function App() {
   const [tab, setTab] = useState<TabView>('fill');
 
   // Login state
-  const [apiBaseUrl, setApiBaseUrl] = useState('http://localhost:3000');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
@@ -71,9 +71,6 @@ export function App() {
   useEffect(() => {
     void loadSession().then((stored) => {
       setSession(stored);
-      if (stored) {
-        setApiBaseUrl(stored.apiBaseUrl);
-      }
       setBooting(false);
     });
   }, []);
@@ -97,7 +94,7 @@ export function App() {
     setError(null);
     setNotice(null);
     try {
-      const next = await extensionLogin(apiBaseUrl.trim(), email.trim(), password);
+      const next = await extensionLogin(DEFAULT_API_BASE_URL, email.trim(), password);
       setSession(next);
       setPassword('');
     } catch (err) {
@@ -281,9 +278,13 @@ export function App() {
     return (
       <main className="min-h-screen bg-slate-950 p-4 text-slate-100">
         <div className="mb-5 flex items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 text-xs font-bold text-emerald-400 ring-1 ring-emerald-500/30">
-            A
-          </span>
+          <img
+            src="./icons/icon-128.png"
+            alt=""
+            width={28}
+            height={28}
+            className="h-7 w-7 rounded-lg"
+          />
           <h1 className="text-base font-semibold text-white">ApplyMate</h1>
         </div>
         <p className="mb-4 text-xs text-slate-400">
@@ -298,19 +299,6 @@ export function App() {
         )}
 
         <form onSubmit={handleLogin} className="space-y-3">
-          <div>
-            <label htmlFor="ext-api" className="block text-[11px] font-medium text-slate-300">
-              API URL
-            </label>
-            <input
-              id="ext-api"
-              type="url"
-              required
-              value={apiBaseUrl}
-              onChange={(e) => setApiBaseUrl(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white"
-            />
-          </div>
           <div>
             <label htmlFor="ext-email" className="block text-[11px] font-medium text-slate-300">
               Email
@@ -353,9 +341,13 @@ export function App() {
     <main className="min-h-screen bg-slate-950 p-3.5 text-slate-100">
       <header className="flex items-center justify-between border-b border-slate-800 pb-3">
         <div className="flex items-center gap-2">
-          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-emerald-500/15 text-xs font-bold text-emerald-400 ring-1 ring-emerald-500/30">
-            A
-          </span>
+          <img
+            src="./icons/icon-128.png"
+            alt=""
+            width={24}
+            height={24}
+            className="h-6 w-6 rounded-md"
+          />
           <div>
             <h1 className="text-sm font-semibold leading-tight text-white">ApplyMate</h1>
             <p className="text-[10px] text-slate-400">{session.user.email}</p>

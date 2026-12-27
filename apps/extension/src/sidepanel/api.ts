@@ -19,7 +19,12 @@ export interface StoredSession {
 }
 
 const STORAGE_KEY = 'applymate_session';
-const DEFAULT_API_BASE = 'http://localhost:3000';
+const configuredApiBase = (
+  import.meta as unknown as { env?: Record<string, string | undefined> }
+).env?.VITE_API_BASE_URL?.trim();
+export const DEFAULT_API_BASE_URL = configuredApiBase
+  ? configuredApiBase.replace(/\/+$/, '')
+  : 'http://localhost:3000';
 
 export async function loadSession(): Promise<StoredSession | null> {
   const res = await chrome.storage.local.get(STORAGE_KEY);
@@ -53,7 +58,7 @@ export async function extensionLogin(
   email: string,
   password: string,
 ): Promise<StoredSession> {
-  const base = apiBaseUrl.replace(/\/+$/, '') || DEFAULT_API_BASE;
+  const base = apiBaseUrl.replace(/\/+$/, '') || DEFAULT_API_BASE_URL;
   const res = await fetch(`${base}/api/v1/extension/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

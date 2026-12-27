@@ -40,12 +40,19 @@ function sampleJob(overrides: Partial<SavedJobSummary> = {}): SavedJobSummary {
 }
 
 describe('ApplyMate web views', () => {
-  it('renders the landing page with auth CTAs and no OAuth buttons', () => {
+  it('renders the landing page with auth CTAs, GitHub extension link, and no technical jargon or OAuth buttons', () => {
     const html = renderToStaticMarkup(<App initialPath="/" skipInitialAuthFetch />);
     expect(html).toContain('ApplyMate');
     expect(html).toContain('Create free account');
     expect(html).toContain('Sign in with email');
+    expect(html).toContain('https://github.com/Ajit-91/ApplyMate/releases/latest');
+    expect(html).toContain('Download from GitHub');
     expect(html).not.toContain('Google');
+    expect(html).not.toContain('JWT');
+    expect(html).not.toContain('CSRF');
+    expect(html).not.toContain('bcrypt');
+    expect(html).not.toContain('HttpOnly');
+    expect(html).not.toContain('Phase 1');
   });
 
   it('renders the email/password login page', () => {

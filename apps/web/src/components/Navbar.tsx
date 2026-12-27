@@ -24,12 +24,7 @@ export function Navbar() {
           to="/"
           className="flex items-center gap-2.5 text-base font-semibold tracking-tight text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
         >
-          <span
-            aria-hidden="true"
-            className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500/15 text-sm font-bold text-emerald-400 ring-1 ring-emerald-500/30"
-          >
-            A
-          </span>
+          <img src="/icon.svg" alt="" width={32} height={32} className="h-8 w-8 rounded-lg" />
           <span>ApplyMate</span>
         </Link>
 

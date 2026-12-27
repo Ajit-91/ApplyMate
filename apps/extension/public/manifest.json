@@ -5,6 +5,12 @@
   "description": "Privacy-first job form assistant. Scans sanitized metadata, previews fields, fills your live tab, and lets you review and submit yourself.",
   "permissions": ["activeTab", "scripting", "storage", "sidePanel"],
   "host_permissions": ["http://localhost:3000/*", "https://*/*"],
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "background": {
     "service_worker": "background.js",
     "type": "module"
@@ -13,6 +19,12 @@
     "default_path": "index.html"
   },
   "action": {
-    "default_title": "Open ApplyMate"
+    "default_title": "Open ApplyMate",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
   }
 }
