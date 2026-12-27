@@ -277,15 +277,38 @@ export function App() {
   if (!session) {
     return (
       <main className="min-h-screen bg-slate-950 p-4 text-slate-100">
-        <div className="mb-5 flex items-center gap-2">
-          <img
-            src="./icons/icon-128.png"
-            alt=""
-            width={28}
-            height={28}
-            className="h-7 w-7 rounded-lg"
-          />
-          <h1 className="text-base font-semibold text-white">ApplyMate</h1>
+        <div className="mb-5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <img
+              src="./icons/icon-128.png"
+              alt=""
+              width={28}
+              height={28}
+              className="h-7 w-7 rounded-lg"
+            />
+            <h1 className="text-base font-semibold text-white">ApplyMate</h1>
+          </div>
+          <button
+            type="button"
+            onClick={() => window.close()}
+            title="Close panel"
+            aria-label="Close panel"
+            className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-800 text-slate-400 transition-colors hover:border-slate-600 hover:bg-slate-900 hover:text-white"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-4 w-4"
+              aria-hidden="true"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
         </div>
         <p className="mb-4 text-xs text-slate-400">
           Sign in with your ApplyMate email and password to autofill the active tab directly and
@@ -353,13 +376,51 @@ export function App() {
             <p className="text-[10px] text-slate-400">{session.user.email}</p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => void handleLogout()}
-          className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:text-white"
-        >
-          Sign out
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            title="Sign out"
+            aria-label="Sign out"
+            className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-800 text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-900 hover:text-white"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-3.5 w-3.5"
+              aria-hidden="true"
+            >
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" x2="9" y1="12" y2="12" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.close()}
+            title="Close panel"
+            aria-label="Close panel"
+            className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-800 text-slate-400 transition-colors hover:border-slate-600 hover:bg-slate-900 hover:text-white"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-4 w-4"
+              aria-hidden="true"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
       </header>
 
       <div className="mt-3 flex gap-1.5">
