@@ -15,6 +15,7 @@ build/
 logs/
 *.log
 npm-debug.log*
+*.zip
 
 # Test and coverage output
 coverage/
