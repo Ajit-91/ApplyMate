@@ -1,16 +1,30 @@
 import { Bot, InlineKeyboard, type Context } from 'grammy';
 import type { Logger } from '@applymate/logger';
 import type { AnalyzeJobResponse } from '@applymate/shared-types';
-import { ApplyMateApiError, type ApplyMateApiClient } from './api-client.js';
+import type { TelegramMode } from '@applymate/validation';
+import type { JobAnalysisService } from '../automation/job-analysis.service.js';
+import { AppError } from '../http/errors.js';
+import type { TelegramLinkService } from './telegram.service.js';
 
 export interface CreateTelegramBotOptions {
   botToken: string;
-  apiClient: ApplyMateApiClient;
+  telegramService: Pick<TelegramLinkService, 'completeLink' | 'resolveUserIdByTelegramId'>;
+  jobAnalysisService: Pick<JobAnalysisService, 'analyzeJob' | 'saveAnalyzedJob'>;
   publicAppUrl: string;
   logger: Logger;
 }
 
 const LINK_CODE_PATTERN = /^[a-zA-Z0-9_-]{6,64}$/;
+
+export function resolveTelegramMode(env: {
+  NODE_ENV: 'development' | 'test' | 'production';
+  TELEGRAM_MODE?: TelegramMode | undefined;
+}): TelegramMode {
+  if (env.TELEGRAM_MODE) {
+    return env.TELEGRAM_MODE;
+  }
+  return env.NODE_ENV === 'production' ? 'webhook' : 'polling';
+}
 
 export function buildSavedJobDetailUrl(publicAppUrl: string, jobId: string): string {
   const base = publicAppUrl.replace(/\/+$/, '');
@@ -60,8 +74,8 @@ function extractCommandArg(ctx: Context): string {
   return parts.slice(1).join(' ').trim();
 }
 
-function mapApiErrorToMessage(err: unknown): string {
-  if (err instanceof ApplyMateApiError) {
+function mapErrorToMessage(err: unknown): string {
+  if (err instanceof AppError) {
     if (err.statusCode === 401) {
       return 'Your Telegram account is not linked or the code is invalid/expired. Generate a new link code in ApplyMate.';
     }
@@ -79,7 +93,7 @@ function mapApiErrorToMessage(err: unknown): string {
 }
 
 export function createTelegramBot(options: CreateTelegramBotOptions): Bot {
-  const { botToken, apiClient, publicAppUrl, logger } = options;
+  const { botToken, telegramService, jobAnalysisService, publicAppUrl, logger } = options;
   const bot = new Bot(botToken);
 
   bot.command('start', async (ctx) => {
@@ -110,18 +124,18 @@ export function createTelegramBot(options: CreateTelegramBotOptions): Bot {
     }
 
     try {
-      await apiClient.completeLink(code, telegramUserId);
+      await telegramService.completeLink(code, telegramUserId);
       logger.info({ event: 'telegram.link.completed' }, 'Telegram account linked');
       await ctx.reply('Your Telegram account is now linked to ApplyMate.');
     } catch (err) {
       logger.warn(
         {
           event: 'telegram.link.failed',
-          statusCode: err instanceof ApplyMateApiError ? err.statusCode : undefined,
+          statusCode: err instanceof AppError ? err.statusCode : undefined,
         },
         'Telegram account linking failed',
       );
-      await ctx.reply(mapApiErrorToMessage(err));
+      await ctx.reply(mapErrorToMessage(err));
     }
   });
 
@@ -138,18 +152,19 @@ export function createTelegramBot(options: CreateTelegramBotOptions): Bot {
     }
     await ctx.reply('Analyzing company and job posting with AI. This takes ~10-20 seconds...');
     try {
-      const result = await apiClient.analyzeJob(trimmed, telegramUserId);
+      const userId = await telegramService.resolveUserIdByTelegramId(telegramUserId);
+      const result = await jobAnalysisService.analyzeJob(userId, trimmed);
       const keyboard = new InlineKeyboard().text('Save to Tasks', `save_job:${result.analysisId}`);
       await ctx.reply(formatJobAnalysisMessage(result), { reply_markup: keyboard });
     } catch (err) {
       logger.warn(
         {
           event: 'telegram.analyze.failed',
-          statusCode: err instanceof ApplyMateApiError ? err.statusCode : undefined,
+          statusCode: err instanceof AppError ? err.statusCode : undefined,
         },
         'Failed to analyze job URL via Telegram',
       );
-      await ctx.reply(mapApiErrorToMessage(err));
+      await ctx.reply(mapErrorToMessage(err));
     }
   };
 
@@ -165,7 +180,10 @@ export function createTelegramBot(options: CreateTelegramBotOptions): Bot {
       return;
     }
     try {
-      const saved = await apiClient.saveAnalyzedJob(analysisId, telegramUserId);
+      const userId = await telegramService.resolveUserIdByTelegramId(telegramUserId);
+      const saved = await jobAnalysisService.saveAnalyzedJob(userId, analysisId, {
+        source: 'telegram',
+      });
       await ctx.answerCallbackQuery({
         text: saved.alreadySaved ? 'Already saved to Jobs.' : 'Saved to Jobs!',
       });
@@ -181,7 +199,7 @@ export function createTelegramBot(options: CreateTelegramBotOptions): Bot {
       logger.warn(
         {
           event: 'telegram.save_job.failed',
-          statusCode: err instanceof ApplyMateApiError ? err.statusCode : undefined,
+          statusCode: err instanceof AppError ? err.statusCode : undefined,
         },
         'Failed to save analyzed job from Telegram button',
       );

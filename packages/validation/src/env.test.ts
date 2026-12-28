@@ -5,7 +5,6 @@ import {
   experienceEntrySchema,
   healthResponseSchema,
   parseApiEnv,
-  parseTelegramBotEnv,
   projectEntrySchema,
 } from './index.js';
 
@@ -57,25 +56,11 @@ describe('env validation', () => {
     expect(err.message).not.toContain(sentinel);
   });
 
-  it('validates telegram bot env independently of API-only variables', () => {
-    const env = parseTelegramBotEnv({
-      NODE_ENV: 'production',
-      API_BASE_URL: 'https://api.applymate.example',
-      PUBLIC_APP_URL: 'https://app.applymate.example',
-      TELEGRAM_SERVICE_TOKEN: 'synthetic-telegram-token',
-    });
-
-    expect(env.NODE_ENV).toBe('production');
-    expect(env.API_BASE_URL).toBe('https://api.applymate.example');
-    expect(env.TELEGRAM_SERVICE_TOKEN).toBe('synthetic-telegram-token');
-  });
-
-  it('rejects invalid telegram bot env URL', () => {
-    expect(() =>
-      parseTelegramBotEnv({
-        API_BASE_URL: 'not-a-url',
-      }),
-    ).toThrow(EnvValidationError);
+  it('parses optional TELEGRAM_MODE and rejects invalid values', () => {
+    expect(parseApiEnv({ TELEGRAM_MODE: '' }).TELEGRAM_MODE).toBeUndefined();
+    expect(parseApiEnv({ TELEGRAM_MODE: 'WEBHOOK' }).TELEGRAM_MODE).toBe('webhook');
+    expect(parseApiEnv({ TELEGRAM_MODE: 'polling' }).TELEGRAM_MODE).toBe('polling');
+    expect(() => parseApiEnv({ TELEGRAM_MODE: 'invalid' })).toThrow(EnvValidationError);
   });
 
   it('validates health response schema', () => {

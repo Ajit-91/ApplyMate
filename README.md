@@ -19,9 +19,8 @@ This repository uses **npm workspaces** (`apps/*`, `packages/*`) with TypeScript
 ```text
 applymate/
 ├── apps/
-│   ├── api/              # Express HTTP API (/health, /ready, /api/v1/*)
+│   ├── api/              # Express HTTP API (/health, /ready, /api/v1/*) + embedded grammY Telegram bot
 │   ├── extension/        # Chrome Extension (Manifest V3) side panel & on-demand content script
-│   ├── telegram-bot/     # grammY Telegram bot adapter (pure API client: /start, /link, /analyze, Save to Jobs)
 │   └── web/              # React + TypeScript + Tailwind CSS (Vite): landing, auth, dashboard, saved jobs, profile, resumes
 ├── packages/
 │   ├── shared-types/     # Shared TypeScript contracts (auth, profile, saved jobs, job analysis, outreach, extension, telegram)
@@ -59,7 +58,7 @@ applymate/
   - `POST /api/v1/jobs/:jobId/outreach/generate`
 - Chrome Extension (Bearer JWT + `chrome-extension://` CORS): `POST /api/v1/extension/auth/{login,refresh,logout}`, `POST /api/v1/extension/{map-and-resolve,mark-applied}`
 - Telegram user routes: `POST /api/v1/telegram/link-code`, `GET /api/v1/telegram/status`, `DELETE /api/v1/telegram/link`
-- Telegram internal (`x-telegram-service-token`): `POST /api/v1/internal/telegram/{complete-link,analyze-job,save-analyzed-job}`
+- Telegram webhook (embedded in `apps/api` in production): `POST /bot<TELEGRAM_BOT_TOKEN>` (long polling in local dev)
 
 ## Telegram Bot Commands
 - `/start` — Help overview
@@ -76,7 +75,7 @@ npm run dev          # Launch API, Web, and Telegram Bot in separate terminals (
 npm run format:check # Prettier check
 npm run lint         # ESLint across workspaces
 npm run typecheck    # Build shared packages and typecheck all 12 workspaces
-npm run test:node    # Build packages/api/telegram-bot and run Node integration tests
+npm run test:node    # Build packages/api and run Node integration tests
 npm run test         # Build shared packages, run workspace Vitest tests, and root smoke test
 npm run build        # Build all packages and apps (including apps/extension/dist)
 ```

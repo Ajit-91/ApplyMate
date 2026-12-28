@@ -171,6 +171,11 @@ describe('Telegram Linking & URL SSRF Protection (node test)', () => {
       secureCookies: false,
     };
 
+    const telegramService = new TelegramLinkService({
+      repository: telegramRepository,
+      logger,
+      linkTtlSeconds: 600,
+    });
     const app = createApp({
       logger,
       allowedOrigins: ['http://localhost:5173'],
@@ -188,12 +193,7 @@ describe('Telegram Linking & URL SSRF Protection (node test)', () => {
         rateLimitMax: 100,
       },
       telegram: {
-        telegramService: new TelegramLinkService({
-          repository: telegramRepository,
-          logger,
-          linkTtlSeconds: 600,
-        }),
-        telegramServiceToken: 'synthetic-tg-token',
+        telegramService,
       },
     });
 
@@ -222,37 +222,17 @@ describe('Telegram Linking & URL SSRF Protection (node test)', () => {
       const { code } = await codeRes.json();
       assert.ok(linkCodes.has(hashLinkCode(code)));
 
-      // Service token required for complete-link
-      const unauth = await fetch(`${baseUrl}/api/v1/internal/telegram/complete-link`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, telegramUserId: '999001' }),
-      });
-      assert.equal(unauth.status, 401);
-
-      // First completion succeeds
-      const linkOk = await fetch(`${baseUrl}/api/v1/internal/telegram/complete-link`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-telegram-service-token': 'synthetic-tg-token',
-        },
-        body: JSON.stringify({ code, telegramUserId: '999001' }),
-      });
-      assert.equal(linkOk.status, 200);
+      // First completion succeeds in-process
+      const linkOk = await telegramService.completeLink(code, '999001');
+      assert.equal(linkOk.linked, true);
 
       // Replaying the same link code fails with 401
-      const replay = await fetch(`${baseUrl}/api/v1/internal/telegram/complete-link`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-telegram-service-token': 'synthetic-tg-token',
-        },
-        body: JSON.stringify({ code, telegramUserId: '999002' }),
-      });
-      assert.equal(replay.status, 401);
+      await assert.rejects(
+        () => telegramService.completeLink(code, '999002'),
+        (err) => err && err.statusCode === 401,
+      );
 
-      // Removed legacy task/worker routes return 404
+      // Removed legacy internal task/worker/telegram HTTP bridge routes return 404
       assert.equal(
         (
           await fetch(`${baseUrl}/api/v1/internal/worker/tasks/abc/claim`, {
@@ -263,12 +243,15 @@ describe('Telegram Linking & URL SSRF Protection (node test)', () => {
       );
       assert.equal(
         (
-          await fetch(`${baseUrl}/api/v1/internal/telegram/tasks/abc`, {
-            headers: { 'x-telegram-service-token': 'synthetic-tg-token' },
+          await fetch(`${baseUrl}/api/v1/internal/telegram/complete-link`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code, telegramUserId: '999001' }),
           })
         ).status,
         404,
       );
+      assert.equal((await fetch(`${baseUrl}/api/v1/internal/telegram/tasks/abc`)).status, 404);
 
       // Unlink works
       const statusBefore = await (

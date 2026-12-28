@@ -52,6 +52,7 @@ import { ExtensionService } from './extension/extension.service.js';
 import { SavedJobService } from './jobs/saved-job.service.js';
 import { ProfileService } from './profile/profile.service.js';
 import { ResumeService } from './resumes/resume.service.js';
+import { createTelegramBot, resolveTelegramMode } from './telegram/bot.js';
 import { TelegramLinkService } from './telegram/telegram.service.js';
 
 const APP_VERSION = '0.1.0';
@@ -475,17 +476,40 @@ async function main(): Promise<void> {
     logger,
   });
 
-  const telegram: Parameters<typeof createApp>[0]['telegram'] = phase1
-    ? {
-        telegramService: new TelegramLinkService({
-          repository: new MongooseTelegramRepository(),
-          logger,
-          linkTtlSeconds: env.TELEGRAM_LINK_TTL_SECONDS,
-        }),
-        jobAnalysisService,
-        ...(env.TELEGRAM_SERVICE_TOKEN ? { telegramServiceToken: env.TELEGRAM_SERVICE_TOKEN } : {}),
-      }
+  const telegramService = phase1
+    ? new TelegramLinkService({
+        repository: new MongooseTelegramRepository(),
+        logger,
+        linkTtlSeconds: env.TELEGRAM_LINK_TTL_SECONDS,
+      })
     : undefined;
+
+  const telegramBotMode = resolveTelegramMode(env);
+  const telegramBot =
+    phase1 && telegramService && env.TELEGRAM_BOT_TOKEN
+      ? createTelegramBot({
+          botToken: env.TELEGRAM_BOT_TOKEN,
+          telegramService,
+          jobAnalysisService,
+          publicAppUrl: env.PUBLIC_APP_URL,
+          logger,
+        })
+      : undefined;
+
+  const telegramWebhookPath =
+    telegramBot && telegramBotMode === 'webhook' && env.TELEGRAM_BOT_TOKEN
+      ? `/bot${env.TELEGRAM_BOT_TOKEN}`
+      : undefined;
+
+  const telegram: Parameters<typeof createApp>[0]['telegram'] =
+    phase1 && telegramService
+      ? {
+          telegramService,
+          ...(telegramBot && telegramWebhookPath
+            ? { bot: telegramBot, botWebhookPath: telegramWebhookPath }
+            : {}),
+        }
+      : undefined;
 
   const mappingService = env.GEMINI_API_KEY
     ? new FieldMappingService({
@@ -518,6 +542,7 @@ async function main(): Promise<void> {
     logger,
     version: APP_VERSION,
     allowedOrigins,
+    trustProxy: env.NODE_ENV === 'production' ? 1 : false,
     getDatabaseStatus: () => getDatabaseReadiness(dbConfigured),
     getStorageStatus: () => (storageConfigured ? 'ok' : 'not_configured'),
     ...(phase1 ? { phase1 } : {}),
@@ -534,13 +559,62 @@ async function main(): Promise<void> {
         nodeEnv: env.NODE_ENV,
         phase1Enabled: Boolean(phase1),
         phase2Enabled: Boolean(phase2),
+        telegramBotEnabled: Boolean(telegramBot),
+        ...(telegramBot ? { telegramBotMode } : {}),
       },
       'ApplyMate API started',
     );
+
+    if (telegramBot && telegramWebhookPath) {
+      const apiBase = env.API_BASE_URL.replace(/\/+$/, '');
+      if (apiBase.startsWith('https://')) {
+        void telegramBot.api
+          .setWebhook(`${apiBase}${telegramWebhookPath}`, { drop_pending_updates: false })
+          .then(() => {
+            logger.info({ event: 'telegram.webhook.registered' }, 'Telegram webhook registered');
+          })
+          .catch((error: unknown) => {
+            logger.error(
+              {
+                event: 'telegram.webhook.register_failed',
+                errorName: error instanceof Error ? error.name : 'UnknownError',
+              },
+              'Failed to register Telegram webhook',
+            );
+          });
+      } else {
+        logger.warn(
+          { event: 'telegram.webhook.skipped_non_https' },
+          'API_BASE_URL is not https://; skipping automatic Telegram setWebhook call',
+        );
+      }
+    } else if (telegramBot && telegramBotMode === 'polling') {
+      void telegramBot
+        .start({
+          onStart: (botInfo) => {
+            logger.info(
+              { event: 'telegram.polling.active', username: botInfo.username },
+              'Telegram bot polling active',
+            );
+          },
+        })
+        .catch((error: unknown) => {
+          logger.error(
+            {
+              event: 'telegram.polling.failed',
+              errorName: error instanceof Error ? error.name : 'UnknownError',
+            },
+            'Telegram bot polling failed',
+          );
+        });
+    }
   });
 
   const shutdown = (signal: NodeJS.Signals) => {
     logger.info({ signal }, 'Shutting down ApplyMate API');
+    if (telegramBot && telegramBotMode === 'polling') {
+      void telegramBot.stop();
+    }
     server.close(async () => {
       await disconnectDatabase();
       process.exit(0);

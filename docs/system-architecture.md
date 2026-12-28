@@ -5,11 +5,11 @@ ApplyMate uses a modular Express API backed by MongoDB Atlas and Backblaze B2, p
 
 ```text
 +-----------------------+     +------------------------+     +----------------------+
-| React Web Application |     | Chrome Extension (MV3) |     | Telegram Bot (grammY)|
-| (apps/web)            |     | (apps/extension)       |     | (apps/telegram-bot)  |
+| React Web Application |     | Chrome Extension (MV3) |     | Telegram (grammY)    |
+| (apps/web)            |     | (apps/extension)       |     | Webhook / Polling    |
 +-----------+-----------+     +------------+-----------+     +-----------+----------+
             |                              |                             |
-     Cookies + CSRF                 Bearer JWT + CORS          x-telegram-service-token
+     Cookies + CSRF                 Bearer JWT + CORS              /bot<token>
             |                              |                             |
             +------------------------------+-----------------------------+
                                            |
@@ -39,9 +39,8 @@ applymate/
 ├── tsconfig.base.json
 ├── apps/
 │   ├── web/               # React + Vite + Tailwind web dashboard
-│   ├── api/               # Express HTTP API
-│   ├── extension/         # Chrome Extension (Manifest V3)
-│   └── telegram-bot/      # grammY bot adapter (thin API client)
+│   ├── api/               # Express HTTP API + embedded grammY Telegram bot
+│   └── extension/         # Chrome Extension (Manifest V3)
 ├── packages/
 │   ├── shared-types/      # Domain & API TypeScript contracts
 │   ├── validation/        # Zod schemas & env parsers
@@ -59,9 +58,8 @@ applymate/
 
 ## 3. Component responsibilities
 - **Web (`apps/web`):** Email/password auth, dashboard job analysis & saved-job tracker, `/jobs/:jobId` detail & outreach generator, profile & Field Registry policy editor, resume manager, and Telegram linking UI.
-- **API (`apps/api`):** Authentication, authorization, CSRF protection, Zod validation, SSRF-checked URL metadata fetching, Tavily + LLM orchestration, strict Field Registry enforcement, Backblaze B2 presigning, and extension/Telegram endpoints.
+- **API (`apps/api`):** Authentication, authorization, CSRF protection, Zod validation, SSRF-checked URL metadata fetching, Tavily + LLM orchestration, strict Field Registry enforcement, Backblaze B2 presigning, extension/Telegram endpoints, and embedded grammY Telegram bot (`/bot<TELEGRAM_BOT_TOKEN>` webhook in production, polling in dev).
 - **Chrome Extension (`apps/extension`):** Side panel + on-demand content script. Extracts sanitized DOM metadata, requests server-side field mapping + policy-checked values, renders user approval checkboxes, fills the active Chrome tab (including PDF resumes via `DataTransfer`), never clicks final Submit, and marks applied jobs directly in `saved_jobs`.
-- **Telegram Bot (`apps/telegram-bot`):** Thin API client for `/start`, `/link <code>`, `/analyze <https://url>`, plain HTTPS URL auto-analysis, and inline **Save to Tasks** button. Contains no DB or AI credentials.
 - **AI Provider (`packages/ai-provider`):** Provider-agnostic adapters for form mapping (`FieldMappingService`), web-grounded job analysis (`FallbackJobAnalyzer` + `TavilySearchClient`), and recruiter outreach (`FallbackOutreachGenerator`).
 - **Allowlist Resolver (`packages/automation-engine`):** `resolveAllowedProfileValue` enforces Field Registry keys, sensitivity checks, and prototype-pollution guards when resolving extension autofill values.
 - **Storage (`packages/storage`):** Private Backblaze B2 S3-compatible client for presigned upload/download and multi-version permanent deletion.

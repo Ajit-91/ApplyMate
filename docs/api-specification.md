@@ -69,10 +69,8 @@ User routes (authenticated web session):
 - `GET /api/v1/telegram/status`
 - `DELETE /api/v1/telegram/link`
 
-Internal routes (`x-telegram-service-token` header required):
-- `POST /api/v1/internal/telegram/complete-link`
-- `POST /api/v1/internal/telegram/analyze-job`
-- `POST /api/v1/internal/telegram/save-analyzed-job`
+Embedded bot webhook (production):
+- `POST /bot<TELEGRAM_BOT_TOKEN>` — handled directly inside `apps/api` by grammY `webhookCallback(bot, 'express')` (calls `TelegramLinkService` and `JobAnalysisService` in-process; polling is used automatically in local development).
 
 ## URL Security (Job Analysis)
 - Allow `https://` only.

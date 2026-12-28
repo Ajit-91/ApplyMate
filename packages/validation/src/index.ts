@@ -28,6 +28,16 @@ export const logLevelSchema = z.enum([
 ]);
 export type LogLevel = z.infer<typeof logLevelSchema>;
 
+export const telegramModeSchema = z.enum(['polling', 'webhook']);
+export type TelegramMode = z.infer<typeof telegramModeSchema>;
+
+const optionalTelegramMode = z.preprocess((value) => {
+  if (typeof value === 'string' && value.trim() === '') {
+    return undefined;
+  }
+  return typeof value === 'string' ? value.trim().toLowerCase() : value;
+}, telegramModeSchema.optional());
+
 const optionalNonEmptyString = z.preprocess((value) => {
   if (typeof value === 'string' && value.trim() === '') {
     return undefined;
@@ -101,8 +111,8 @@ export const apiEnvSchema = z.object({
   RESUME_UPLOAD_URL_TTL_SECONDS: intFromEnv(300, 60, 900),
   RESUME_DOWNLOAD_URL_TTL_SECONDS: intFromEnv(120, 30, 600),
   TELEGRAM_BOT_TOKEN: optionalNonEmptyString,
-  TELEGRAM_SERVICE_TOKEN: optionalNonEmptyString,
   TELEGRAM_LINK_TTL_SECONDS: intFromEnv(600, 60, 1800),
+  TELEGRAM_MODE: optionalTelegramMode,
 });
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
@@ -110,7 +120,7 @@ export type ApiEnv = z.infer<typeof apiEnvSchema>;
 export class EnvValidationError extends Error {
   public readonly invalidKeys: readonly string[];
 
-  constructor(scope: 'api' | 'telegram-bot', invalidKeys: string[]) {
+  constructor(scope: 'api', invalidKeys: string[]) {
     const uniqueKeys = [...new Set(invalidKeys)].sort();
     super(`Invalid ${scope} environment configuration for keys: ${uniqueKeys.join(', ')}`);
     this.name = 'EnvValidationError';
@@ -597,45 +607,6 @@ export const aiRawMappingResponseSchema = z
 export type AiRawMappingSuggestion = z.infer<typeof aiMappingSuggestionSchema>;
 export type AiRawMappingResponse = z.infer<typeof aiRawMappingResponseSchema>;
 
-// ---- Telegram Bot schemas & env ----
-
-export const telegramCompleteLinkSchema = z
-  .object({
-    code: z
-      .string()
-      .trim()
-      .min(6)
-      .max(64)
-      .regex(/^[a-zA-Z0-9_-]+$/, 'Invalid linking code format.'),
-    telegramUserId: z
-      .string()
-      .trim()
-      .min(1)
-      .max(64)
-      .regex(/^\d+$/, 'Telegram user ID must be numeric.'),
-  })
-  .strict();
-
-export const telegramBotEnvSchema = z.object({
-  NODE_ENV: nodeEnvSchema.default('development'),
-  LOG_LEVEL: logLevelSchema.default('info'),
-  API_BASE_URL: z.url().default('http://localhost:3000'),
-  PUBLIC_APP_URL: z.url().default('http://localhost:5173'),
-  TELEGRAM_BOT_TOKEN: optionalNonEmptyString,
-  TELEGRAM_SERVICE_TOKEN: optionalNonEmptyString,
-});
-
-export type TelegramBotEnv = z.infer<typeof telegramBotEnvSchema>;
-
-export function parseTelegramBotEnv(env: Record<string, string | undefined>): TelegramBotEnv {
-  const result = telegramBotEnvSchema.safeParse(env);
-  if (!result.success) {
-    const keys = result.error.issues.map((issue) => issue.path.join('.') || 'root');
-    throw new EnvValidationError('telegram-bot', keys);
-  }
-  return result.data;
-}
-
 // ---- Chrome Extension (MV3) schemas ----
 
 export const extensionRefreshSchema = z
@@ -736,35 +707,6 @@ export const saveAnalyzedJobRequestSchema = z
   .object({
     analysisId: analysisIdSchema,
     resumeId: resumeIdSchema.optional(),
-  })
-  .strict();
-
-export const telegramAnalyzeJobSchema = z
-  .object({
-    telegramUserId: z
-      .string()
-      .trim()
-      .min(1)
-      .max(64)
-      .regex(/^\d+$/, 'Telegram user ID must be numeric.'),
-    applicationUrl: z
-      .url('Must be a valid job URL.')
-      .max(2000)
-      .refine((v) => v.startsWith('https://'), {
-        message: 'Only HTTPS job URLs are supported.',
-      }),
-  })
-  .strict();
-
-export const telegramSaveAnalyzedJobSchema = z
-  .object({
-    telegramUserId: z
-      .string()
-      .trim()
-      .min(1)
-      .max(64)
-      .regex(/^\d+$/, 'Telegram user ID must be numeric.'),
-    analysisId: analysisIdSchema,
   })
   .strict();
 

@@ -1,0 +1,241 @@
+name: Deploy Backend (Oracle Cloud)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/api/**'
+      - 'packages/ai-provider/**'
+      - 'packages/automation-engine/**'
+      - 'packages/database/**'
+      - 'packages/field-registry/**'
+      - 'packages/logger/**'
+      - 'packages/shared-types/**'
+      - 'packages/storage/**'
+      - 'packages/validation/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-backend-oracle
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify (Format, Lint, Typecheck, Test)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm run test
+
+      - name: Run Node integration tests
+        run: npm run test:node
+
+  deploy:
+    name: Build Artifact & Deploy to Oracle VM
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build backend packages and API
+        run: |
+          npm run build:packages
+          npm run build --workspace=@applymate/api
+
+      - name: Package slim runtime artifact (zero build on 1 GB VM)
+        shell: bash
+        run: |
+          set -euo pipefail
+          STAGE="${RUNNER_TEMP}/applymate-release"
+          rm -rf "${STAGE}"
+          mkdir -p "${STAGE}/apps/api" "${STAGE}/apps/web" "${STAGE}/apps/extension"
+          mkdir -p "${STAGE}/packages"
+
+          cp package.json package-lock.json "${STAGE}/"
+
+          # Keep workspace manifests so `npm ci --omit=dev` validates strictly against package-lock.json
+          cp apps/web/package.json "${STAGE}/apps/web/"
+          cp apps/extension/package.json "${STAGE}/apps/extension/"
+
+          # Backend runtime app (manifest + compiled dist only)
+          cp apps/api/package.json "${STAGE}/apps/api/"
+          cp -r apps/api/dist "${STAGE}/apps/api/dist"
+
+          # Backend workspace packages (manifest + compiled dist only)
+          for pkg in ai-provider automation-engine database field-registry logger shared-types storage validation; do
+            mkdir -p "${STAGE}/packages/${pkg}"
+            cp "packages/${pkg}/package.json" "${STAGE}/packages/${pkg}/"
+            cp -r "packages/${pkg}/dist" "${STAGE}/packages/${pkg}/dist"
+          done
+
+          # Include packages/ui manifest only (not used at backend runtime)
+          mkdir -p "${STAGE}/packages/ui"
+          cp packages/ui/package.json "${STAGE}/packages/ui/"
+
+          # Install pure-JS production dependencies on the GitHub runner so the 1 GB VM never spikes RAM
+          (
+            cd "${STAGE}"
+            npm ci --omit=dev --ignore-scripts \
+              --workspace=@applymate/api \
+              --include-workspace-root
+          )
+
+          tar -czf "${RUNNER_TEMP}/applymate-backend.tar.gz" -C "${STAGE}" .
+          ls -lh "${RUNNER_TEMP}/applymate-backend.tar.gz"
+
+      - name: Configure SSH
+        shell: bash
+        env:
+          ORACLE_HOST: ${{ secrets.ORACLE_HOST }}
+          ORACLE_SSH_PORT: ${{ secrets.ORACLE_SSH_PORT }}
+          ORACLE_SSH_KEY: ${{ secrets.ORACLE_SSH_KEY }}
+          ORACLE_KNOWN_HOSTS: ${{ secrets.ORACLE_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ORACLE_HOST}" ] || [ -z "${ORACLE_SSH_KEY}" ]; then
+            echo "Missing ORACLE_HOST or ORACLE_SSH_KEY repository secret." >&2
+            exit 1
+          fi
+
+          SSH_PORT="${ORACLE_SSH_PORT:-22}"
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${ORACLE_SSH_KEY}" > ~/.ssh/oracle_deploy
+          chmod 600 ~/.ssh/oracle_deploy
+
+          if [ -n "${ORACLE_KNOWN_HOSTS}" ]; then
+            printf '%s\n' "${ORACLE_KNOWN_HOSTS}" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -p "${SSH_PORT}" -H "${ORACLE_HOST}" >> ~/.ssh/known_hosts
+          fi
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Upload artifact and deploy atomically with PM2
+        shell: bash
+        env:
+          ORACLE_HOST: ${{ secrets.ORACLE_HOST }}
+          ORACLE_USER: ${{ secrets.ORACLE_USER }}
+          ORACLE_SSH_PORT: ${{ secrets.ORACLE_SSH_PORT }}
+          ORACLE_DEPLOY_PATH: ${{ secrets.ORACLE_DEPLOY_PATH }}
+          API_PORT: ${{ secrets.API_PORT }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          SSH_PORT="${ORACLE_SSH_PORT:-22}"
+          DEPLOY_PATH="${ORACLE_DEPLOY_PATH:-/home/${ORACLE_USER}/applymate}"
+          HEALTH_PORT="${API_PORT:-3001}"
+          REMOTE="${ORACLE_USER}@${ORACLE_HOST}"
+
+          ssh -i ~/.ssh/oracle_deploy -p "${SSH_PORT}" "${REMOTE}" \
+            "mkdir -p '${DEPLOY_PATH}/releases'"
+
+          scp -i ~/.ssh/oracle_deploy -P "${SSH_PORT}" \
+            "${RUNNER_TEMP}/applymate-backend.tar.gz" \
+            "${REMOTE}:${DEPLOY_PATH}/releases/${RELEASE_SHA}.tar.gz"
+
+          ssh -i ~/.ssh/oracle_deploy -p "${SSH_PORT}" "${REMOTE}" bash -s -- \
+            "${DEPLOY_PATH}" "${RELEASE_SHA}" "${HEALTH_PORT}" <<'EOF'
+          set -euo pipefail
+          DEPLOY_PATH="$1"
+          RELEASE_SHA="$2"
+          HEALTH_PORT="$3"
+          RELEASE_DIR="${DEPLOY_PATH}/releases/${RELEASE_SHA}"
+          ARCHIVE="${DEPLOY_PATH}/releases/${RELEASE_SHA}.tar.gz"
+          ENV_FILE="${DEPLOY_PATH}/.env"
+          CURRENT_LINK="${DEPLOY_PATH}/current"
+
+          if [ ! -f "${ENV_FILE}" ]; then
+            echo "ERROR: ${ENV_FILE} does not exist on the VM. Create it before deploying." >&2
+            rm -f "${ARCHIVE}"
+            exit 1
+          fi
+
+          PREV_RELEASE=""
+          if [ -L "${CURRENT_LINK}" ]; then
+            PREV_RELEASE="$(readlink -f "${CURRENT_LINK}" || true)"
+          fi
+
+          rm -rf "${RELEASE_DIR}"
+          mkdir -p "${RELEASE_DIR}"
+          tar -xzf "${ARCHIVE}" -C "${RELEASE_DIR}"
+          rm -f "${ARCHIVE}"
+
+          # Symlink server-managed .env (never overwritten by CI/CD)
+          ln -sfn "${ENV_FILE}" "${RELEASE_DIR}/.env"
+
+          # Atomic symlink switch to the new release
+          ln -sfn "${RELEASE_DIR}" "${CURRENT_LINK}"
+
+          # Start ApplyMate API from the active release (leaves SecureBuddy untouched)
+          cd "${CURRENT_LINK}"
+          pm2 delete applymate-api >/dev/null 2>&1 || true
+          npm run start:prod
+          pm2 save
+
+          # Bounded health check with automatic rollback
+          HEALTHY=0
+          for attempt in $(seq 1 15); do
+            if curl -fsS "http://127.0.0.1:${HEALTH_PORT}/health" >/dev/null 2>&1; then
+              HEALTHY=1
+              break
+            fi
+            sleep 2
+          done
+
+          if [ "${HEALTHY}" -ne 1 ]; then
+            echo "ERROR: Health check failed on port ${HEALTH_PORT}." >&2
+            if [ -n "${PREV_RELEASE}" ] && [ -d "${PREV_RELEASE}" ]; then
+              echo "Rolling back to ${PREV_RELEASE}..." >&2
+              ln -sfn "${PREV_RELEASE}" "${CURRENT_LINK}"
+              cd "${CURRENT_LINK}"
+              pm2 delete applymate-api >/dev/null 2>&1 || true
+              npm run start:prod
+              pm2 save
+            fi
+            exit 1
+          fi
+
+          echo "ApplyMate healthy on 127.0.0.1:${HEALTH_PORT}/health (release ${RELEASE_SHA})."
+
+          # Keep the 3 most recent releases to preserve disk space
+          cd "${DEPLOY_PATH}/releases"
+          ls -1dt */ 2>/dev/null | tail -n +4 | xargs -r rm -rf
+          EOF

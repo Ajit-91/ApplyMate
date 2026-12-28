@@ -1,5 +1,6 @@
 import cookieParser from 'cookie-parser';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import { webhookCallback, type Bot } from 'grammy';
 import type { Logger } from '@applymate/logger';
 import type {
   HealthResponse,
@@ -25,16 +26,14 @@ import { createProfileRouter } from './profile/profile.router.js';
 import type { ProfileService } from './profile/profile.service.js';
 import { createResumeRouter } from './resumes/resume.router.js';
 import type { ResumeService } from './resumes/resume.service.js';
-import {
-  createTelegramInternalRouter,
-  createTelegramUserRouter,
-} from './telegram/telegram.router.js';
+import { createTelegramUserRouter } from './telegram/telegram.router.js';
 import type { TelegramLinkService } from './telegram/telegram.service.js';
 
 export interface CreateAppOptions {
   logger: Logger;
   version?: string;
   allowedOrigins?: readonly string[];
+  trustProxy?: boolean | number | string;
   getDatabaseStatus?: () => ReadinessCheckStatus;
   getStorageStatus?: () => ReadinessCheckStatus;
   phase1?: {
@@ -49,8 +48,8 @@ export interface CreateAppOptions {
   };
   telegram?: {
     telegramService: TelegramLinkService;
-    jobAnalysisService?: JobAnalysisService;
-    telegramServiceToken?: string;
+    bot?: Bot;
+    botWebhookPath?: string;
   };
   savedJobs?: {
     savedJobService: SavedJobService;
@@ -67,6 +66,9 @@ export function createApp(options: CreateAppOptions): express.Express {
   const allowedOrigins = options.allowedOrigins ?? ['http://localhost:5173'];
 
   app.disable('x-powered-by');
+  if (options.trustProxy !== undefined) {
+    app.set('trust proxy', options.trustProxy);
+  }
   app.use(securityHeadersMiddleware);
   app.use(createCorsMiddleware(allowedOrigins));
   app.use(express.json({ limit: '1mb' }));
@@ -176,17 +178,13 @@ export function createApp(options: CreateAppOptions): express.Express {
     }
   }
 
-  // Internal Telegram bot route is mounted outside browser CSRF middleware and protected
-  // strictly by constant-time service token header verification.
-  if (options.telegram?.telegramServiceToken) {
+  // Telegram webhook route (matches SecureBuddy pattern: /bot<token> mounted directly on Express)
+  if (options.telegram?.bot && options.telegram.botWebhookPath) {
     app.use(
-      '/api/v1/internal/telegram',
-      createTelegramInternalRouter({
-        telegramService: options.telegram.telegramService,
-        ...(options.telegram.jobAnalysisService
-          ? { jobAnalysisService: options.telegram.jobAnalysisService }
-          : {}),
-        telegramServiceToken: options.telegram.telegramServiceToken,
+      options.telegram.botWebhookPath,
+      webhookCallback(options.telegram.bot, 'express', {
+        onTimeout: 'return',
+        timeoutMilliseconds: 55_000,
       }),
     );
   }

@@ -22,7 +22,7 @@ import {
 } from '../../apps/api/dist/automation/job-analysis.service.js';
 import { SavedJobService } from '../../apps/api/dist/jobs/saved-job.service.js';
 import { ProfileService } from '../../apps/api/dist/profile/profile.service.js';
-import { formatJobAnalysisMessage } from '../../apps/telegram-bot/dist/bot.js';
+import { formatJobAnalysisMessage } from '../../apps/api/dist/telegram/bot.js';
 
 function silentLogger() {
   return createLogger({
@@ -694,7 +694,6 @@ describe('AI Job Analysis & SavedJob schema (Option B)', () => {
       },
       savedJobs: { savedJobService, jobAnalysisService },
       telegram: {
-        jobAnalysisService,
         telegramService: {
           async resolveUserIdByTelegramId(tgId) {
             const uid = tgToUser.get(tgId);
@@ -702,7 +701,6 @@ describe('AI Job Analysis & SavedJob schema (Option B)', () => {
             return uid;
           },
         },
-        telegramServiceToken: 'synthetic-tg-service-token',
       },
     });
 
@@ -831,8 +829,8 @@ describe('AI Job Analysis & SavedJob schema (Option B)', () => {
       assert.equal(listApplied.status, 200);
       assert.equal((await listApplied.json()).jobs.length, 1);
 
-      // Telegram internal analyze + save flow
-      const unauthTg = await fetch(`${baseUrl}/api/v1/internal/telegram/analyze-job`, {
+      // Removed internal Telegram HTTP bridge returns 404; embedded bot calls services in-process
+      const removedTg = await fetch(`${baseUrl}/api/v1/internal/telegram/analyze-job`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -840,35 +838,19 @@ describe('AI Job Analysis & SavedJob schema (Option B)', () => {
           applicationUrl: 'https://careers.orion.example/jobs/100',
         }),
       });
-      assert.equal(unauthTg.status, 401);
+      assert.equal(removedTg.status, 404);
 
-      const tgAnalyze = await fetch(`${baseUrl}/api/v1/internal/telegram/analyze-job`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-telegram-service-token': 'synthetic-tg-service-token',
-        },
-        body: JSON.stringify({
-          telegramUserId: '123456',
-          applicationUrl: 'https://careers.orion.example/jobs/100',
-        }),
-      });
-      assert.equal(tgAnalyze.status, 200);
-      const tgAnalyzeBody = await tgAnalyze.json();
-
-      const tgSave = await fetch(`${baseUrl}/api/v1/internal/telegram/save-analyzed-job`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-telegram-service-token': 'synthetic-tg-service-token',
-        },
-        body: JSON.stringify({
-          telegramUserId: '123456',
-          analysisId: tgAnalyzeBody.analysisId,
-        }),
-      });
-      assert.equal(tgSave.status, 201);
-      const tgSaveBody = await tgSave.json();
+      const tgUserId = tgToUser.get('123456');
+      assert.ok(tgUserId);
+      const tgAnalyzeBody = await jobAnalysisService.analyzeJob(
+        tgUserId,
+        'https://careers.orion.example/jobs/100',
+      );
+      const tgSaveBody = await jobAnalysisService.saveAnalyzedJob(
+        tgUserId,
+        tgAnalyzeBody.analysisId,
+        { source: 'telegram' },
+      );
       assert.equal(tgSaveBody.job.status, 'SAVED');
       assert.equal(tgSaveBody.job.source, 'telegram');
 

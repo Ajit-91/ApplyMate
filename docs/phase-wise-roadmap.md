@@ -22,7 +22,7 @@ Status values: `NOT_STARTED`, `IN_PROGRESS`, `BLOCKED`, `DONE`, `APPROVED`.
 - **Chrome Extension (MV3, `apps/extension`)**: Primary execution layer in the user's live authenticated Chrome session. Stateless Bearer-token auth (`/api/v1/extension/auth/{login,refresh,logout}`), `chrome-extension://` CORS, `POST /api/v1/extension/map-and-resolve`, PDF resume attachment via `DataTransfer`, repeating Employer/Education fill, manual-field highlights, never clicks final Submit, and **Mark Applied** saves an `APPLIED` entry directly to `saved_jobs`.
 - **Metadata-only AI Field Mapping (`@applymate/ai-provider`)**: Gemini maps sanitized form labels/metadata to allowlisted Field Registry keys respecting per-user `canShareWithAI` overrides.
 - **Allowlist Value Resolution (`@applymate/automation-engine`)**: `resolveAllowedProfileValue` resolves permitted fields strictly against the Field Registry and fails closed on sensitive/unknown keys.
-- **Telegram Bot (`apps/telegram-bot`)**: grammY thin API client supporting `/start`, `/link <code>`, `/analyze <https://url>`, plain HTTPS URL auto-analysis, and inline **Save to Tasks** button linking straight to `/jobs/:jobId`.
+- **Telegram Bot (embedded in `apps/api`)**: grammY bot mounted inside Express (webhook at `/bot<TELEGRAM_BOT_TOKEN>` in production, polling in development) supporting `/start`, `/link <code>`, `/analyze <https://url>`, plain HTTPS URL auto-analysis, and inline **Save to Tasks** button linking straight to `/jobs/:jobId`.
 
 ### Phase 9 — Saved Jobs Dashboard & Tracking (`APPROVED`)
 - Clean **`saved_jobs`** collection (`SavedJobModel`) with statuses **`SAVED`**, **`APPLIED`**, **`INTERVIEWING`**, **`REJECTED`**, **`SKIPPED`**, **`ARCHIVED`** and sources `web`, `telegram`, `extension`.
