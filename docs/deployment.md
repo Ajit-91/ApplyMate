@@ -6,12 +6,11 @@ This guide deploys ApplyMate with **zero disruption to existing PM2 apps** (such
 
 - **Frontend (`apps/web`) → Vercel (recommended)**
   - Zero RAM/CPU load on your 1 GB VM, global CDN, automatic HTTPS, and instant PR/production deploys.
-  - `apps/web/vercel.json` proxies `/api/*`, `/health`, and `/ready` to your DuckDNS backend URL so the browser only talks to your Vercel origin. This keeps ApplyMate's `HttpOnly; SameSite=Lax` auth cookies **first-party and same-origin** (works reliably across Chrome, Safari, Firefox, and Brave without weakening cookies to `SameSite=None`).
+  - `vercel.json` at the repo root proxies `/api/*`, `/health`, and `/ready` to your DuckDNS backend URL so the browser only talks to your Vercel origin. This keeps ApplyMate's `HttpOnly; SameSite=Lax` auth cookies **first-party and same-origin** (works reliably across Chrome, Safari, Firefox, and Brave without weakening cookies to `SameSite=None`).
 - **Backend (`apps/api`, including embedded Telegram bot) → Oracle Cloud VM (1 PM2 process)**
   - Single Express server (`applymate-api`) serves both the API and the Telegram bot webhook at `/bot<TELEGRAM_BOT_TOKEN>` (matching SecureBuddy's pattern — no separate bot process or webhook secret env var needed).
   - In production (`NODE_ENV=production`), it automatically switches to **webhook mode** and registers `${API_BASE_URL}/bot<TELEGRAM_BOT_TOKEN>` with Telegram on startup. In development, it uses long polling automatically.
-  - GitHub Actions builds TypeScript and installs **pure-JS production dependencies on the runner**, then uploads a slim tarball over SSH. Your 1 GB VM **never runs `npm install` or `tsc`**.
-  - Releases are deployed atomically via `releases/<sha>` → `current` symlink with automatic rollback if `/health` fails.
+  - GitHub Actions builds TypeScript and installs **pure-JS production dependencies on the runner**, then uploads a slim tarball over SSH and unzips it directly into `~/applymate` (preserving `.env`). Your 1 GB VM **never runs `npm install` or `tsc`**.
 - **Chrome Extension (`apps/extension`) → Built locally / distributed via GitHub Releases**
   - Uses stateless Bearer-token auth (`chrome-extension://` CORS), so it calls `https://<your-subdomain>.duckdns.org` directly.
 
@@ -19,7 +18,7 @@ This guide deploys ApplyMate with **zero disruption to existing PM2 apps** (such
 
 ## 1. One-time Oracle Cloud VM setup
 
-SSH into your VM and verify Node.js **>= 22.12** and PM2:
+SSH into your VM and verify Node.js **>= 20.19** and PM2:
 
 ```bash
 node -v
@@ -42,7 +41,7 @@ echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ### Create the deploy directory & `.env`
 
 ```bash
-mkdir -p ~/applymate/releases
+mkdir -p ~/applymate
 nano ~/applymate/.env
 chmod 600 ~/applymate/.env
 ```
@@ -62,76 +61,36 @@ Minimum production `.env` checklist (copy full list of keys from `.env.example`)
 - `TELEGRAM_BOT_TOKEN=...` *(if set, Express embeds the bot automatically and registers `/bot<token>` in production — no `TELEGRAM_WEBHOOK_URL` or `TELEGRAM_WEBHOOK_SECRET` needed)*
 - `TELEGRAM_MODE=` *(optional; defaults to `webhook` when `NODE_ENV=production` and `polling` in development)*
 
-> **Never commit `.env`.** CI/CD symlinks `~/applymate/.env` into each new release and never overwrites it.
+> **Never commit `.env`.** CI/CD replaces `apps/`, `packages/`, and `node_modules/` in `~/applymate` and never touches `.env`.
 
 ---
 
-## 2. Map your DuckDNS domain to the ApplyMate backend
+## 2. Map `applymate.duckdns.org` with Caddy (auto HTTPS)
 
-1. In [DuckDNS](https://www.duckdns.org/), point `<your-subdomain>.duckdns.org` to your Oracle Cloud VM's **public IP**.
-   *(Oracle public IPs are static by default when reserved; if dynamic, run a cron job on the VM calling DuckDNS's update URL every 5 minutes using your DuckDNS token stored only on the VM.)*
-2. Verify ports **80** and **443** are open in:
-   - **Oracle Cloud Console** → VCN → Security List → Ingress Rules (`TCP 80`, `TCP 443` from `0.0.0.0/0`).
-   - **VM firewall** (if using `ufw`): `sudo ufw allow 'Nginx Full'` (or `iptables` if using default Oracle Ubuntu rules).
-3. Install Nginx + Certbot (skip if already installed for SecureBuddy):
+1. In [DuckDNS](https://www.duckdns.org/), enter your Oracle Cloud VM's **public IP only** (no port — DNS never uses ports) in the `current ip` box for `applymate` and click **update ip**.
+2. Verify ports **80** and **443** are open in Oracle Cloud Console → VCN → Security List → Ingress Rules (`TCP 80`, `TCP 443` from `0.0.0.0/0`). *(Already done if SecureBuddy works over HTTPS with Caddy.)*
+3. Edit your existing Caddyfile (leave SecureBuddy's block untouched) and add ApplyMate at the bottom:
 
 ```bash
-sudo apt update
-sudo apt install -y nginx certbot python3-certbot-nginx
+sudo nano /etc/caddy/Caddyfile
 ```
 
-4. Create a **separate** Nginx server block for ApplyMate so SecureBuddy's config is untouched:
-
-```bash
-sudo nano /etc/nginx/sites-available/applymate
-```
-
-```nginx
-server {
-    listen 80;
-    server_name YOUR-SUBDOMAIN.duckdns.org;
-
-    client_max_body_size 2m;
-
-    # Disable access logs on Telegram webhook route so the bot token path is not logged
-    location ~ ^/bot {
-        access_log off;
-        proxy_pass http://127.0.0.1:3001;
-        proxy_http_version 1.1;
-
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 60s;
-    }
-
-    location / {
-        proxy_pass http://127.0.0.1:3001;
-        proxy_http_version 1.1;
-
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_set_header Connection "";
-
-        # AI job analysis / prep calls can take 20-60s
-        proxy_read_timeout 90s;
-        proxy_send_timeout 90s;
-    }
+```caddyfile
+applymate.duckdns.org {
+    reverse_proxy 127.0.0.1:3001
 }
 ```
 
-Enable it, validate, reload, and issue a free HTTPS certificate:
+*(Ensure `3001` matches `PORT` in `~/applymate/.env` and differs from SecureBuddy's port. Caddy automatically obtains and renews HTTPS certificates and forwards `X-Forwarded-For` / `X-Forwarded-Proto`.)*
+
+4. Validate and reload Caddy (zero downtime for SecureBuddy):
 
 ```bash
-sudo ln -s /etc/nginx/sites-available/applymate /etc/nginx/sites-enabled/applymate
-sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d YOUR-SUBDOMAIN.duckdns.org
+sudo caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl reload caddy
 ```
 
-*(Ensure `PORT` in `~/applymate/.env` matches the port in `proxy_pass` above.)*
+*(Optional: if you enable Caddy `log` directives, add `@telegram_webhook path /bot*` and `log_skip @telegram_webhook` on Caddy v2.7+ so the bot token path isn't written to access logs.)*
 
 ---
 
@@ -141,21 +100,16 @@ Add these **Repository Secrets** in GitHub → **Settings → Secrets and variab
 
 | Secret | Value |
 | --- | --- |
-| `ORACLE_HOST` | VM public IP or DuckDNS domain |
-| `ORACLE_USER` | SSH username (e.g. `ubuntu`) |
-| `ORACLE_SSH_KEY` | Private SSH key authorized in `~/.ssh/authorized_keys` on the VM |
-| `ORACLE_SSH_PORT` | Optional (defaults to `22`) |
-| `ORACLE_DEPLOY_PATH` | Optional (defaults to `/home/<ORACLE_USER>/applymate`) |
-| `API_PORT` | Optional (defaults to `3001`; must match `PORT` in VM `.env`) |
-| `ORACLE_KNOWN_HOSTS` | Optional pinned output of `ssh-keyscan -H <ORACLE_HOST>` |
+| `VM_IP` | VM public IP or DuckDNS domain |
+| `VM_USER` | SSH username (e.g. `ubuntu`) |
+| `SSH_PRIVATE_KEY` | Private SSH key authorized in `~/.ssh/authorized_keys` on the VM |
 
-Every push to `main` touching backend/shared paths (or a manual `workflow_dispatch`) will:
-1. Run format, lint, typecheck, unit tests, and Node integration tests.
-2. Build `packages/*` and `apps/api` on the GitHub runner.
-3. Package compiled `dist/` + pure-JS prod `node_modules` into a slim tarball.
-4. Upload to `~/applymate/releases/<sha>`, symlink `.env`, switch `current`, and start `applymate-api` via `npm run start:prod`.
-5. Poll `http://127.0.0.1:<API_PORT>/health` and **automatically roll back** to the previous release if it fails.
-6. Prune old releases (keeps the latest 3).
+Every push to `prod` touching backend/shared paths runs one job that:
+1. Checks formatting, lint, types, unit tests, and Node integration tests.
+2. Builds `packages/*` and `apps/api` on the GitHub runner.
+3. Packs compiled `dist/` + pure-JS prod `node_modules` into one `.tar.gz` archive.
+4. Uploads it via `scp` to `~/applymate`, replaces code (leaving `.env` untouched), and restarts `applymate-api` via `npm run start:prod`.
+5. Reads `PORT` from `~/applymate/.env` (default `3000`) and polls `http://127.0.0.1:<PORT>/health` for up to 30 seconds (fails the run loudly if unhealthy).
 
 Memory limit configured in the `start:prod` script in `apps/api/package.json` (invoked by root `npm run start:prod`):
 - `applymate-api`: `--max-old-space-size=256`, `--max-memory-restart 300M` (single process running both Express API and embedded Telegram bot webhook).
@@ -164,13 +118,14 @@ Memory limit configured in the `start:prod` script in `apps/api/package.json` (i
 
 ## 4. Deploy frontend (`apps/web`) to Vercel
 
-1. Edit [apps/web/vercel.json](../apps/web/vercel.json) and replace `YOUR-APPLYMATE-SUBDOMAIN.duckdns.org` with your real DuckDNS domain.
-2. Push to GitHub and import the repo in **Vercel**:
-   - **Framework Preset:** Vite
-   - **Root Directory:** `apps/web`
-   - **Install Command:** `npm ci` (run from repo root — or leave default if Vercel auto-detects npm workspaces)
-   - **Build Command:** `npm run build:packages && npm run build --workspace=@applymate/web`
-   - **Output Directory:** `dist`
+1. [vercel.json](../vercel.json) at the repo root is already configured to proxy `/api/*`, `/health`, and `/ready` to `https://applymate.duckdns.org`.
+2. Push to `prod` and import the repo in **Vercel**:
+   - **Production Branch:** `prod`
+   - **Framework Preset:** `Vite`
+   - **Root Directory:** leave **empty / repo root** (so `npm run build:web` can build `packages/*` first)
+   - **Install Command:** `npm ci`
+   - **Build Command:** `npm run build:web`
+   - **Output Directory:** `apps/web/dist`
    - **Environment Variables:** leave `VITE_API_BASE_URL` **unset/empty** so requests go through `vercel.json` same-origin rewrites.
 3. Copy your deployed Vercel URL (e.g. `https://applymate.vercel.app`) into `PUBLIC_APP_URL` inside `~/applymate/.env` on the VM and reload PM2:
 
@@ -202,15 +157,6 @@ curl -i https://YOUR-SUBDOMAIN.duckdns.org/health
 curl -i https://YOUR-SUBDOMAIN.duckdns.org/ready
 ```
 
-Manual rollback (re-point `current` to a previous release in `~/applymate/releases/`):
-
-```bash
-ls -lt ~/applymate/releases
-ln -sfn ~/applymate/releases/<previous-sha> ~/applymate/current
-cd ~/applymate/current
-pm2 delete applymate-api || true
-npm run start:prod
-pm2 save
-```
+If a bad deploy ships, revert the commit and push to `prod`, or inspect logs with `pm2 logs applymate-api --lines 100`.
 
 > **Note on Telegram webhook:** In production (`NODE_ENV=production`), `applymate-api` automatically mounts `POST /bot<TELEGRAM_BOT_TOKEN>` inside Express and registers `${API_BASE_URL}/bot<TELEGRAM_BOT_TOKEN>` with Telegram on startup (`drop_pending_updates: false`). Restarting/reloading PM2 does **not** delete the webhook so updates aren't lost during deploys.

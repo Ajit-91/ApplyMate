@@ -15,6 +15,7 @@
     "start:prod": "npm run start:prod --workspace=@applymate/api",
     "build:packages": "npm run build --workspace=@applymate/shared-types && npm run build --workspace=@applymate/validation && npm run build --workspace=@applymate/logger && npm run build --workspace=@applymate/field-registry && npm run build --workspace=@applymate/database && npm run build --workspace=@applymate/storage && npm run build --workspace=@applymate/ai-provider && npm run build --workspace=@applymate/automation-engine && npm run build --workspace=@applymate/ui",
     "build:apps": "npm run build --workspace=@applymate/api && npm run build --workspace=@applymate/web && npm run build --workspace=@applymate/extension",
+    "build:web": "npm run build:packages && npm run build --workspace=@applymate/web",
     "build": "npm run build:packages && npm run build:apps",
     "typecheck": "npm run build:packages && npm run typecheck --workspaces --if-present",
     "lint": "eslint .",
@@ -39,6 +40,6 @@
     "rollup": "npm:@rollup/wasm-node@4.71.1"
   },
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=20.19.0"
   }
 }

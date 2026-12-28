@@ -5,10 +5,10 @@
   "type": "module",
   "main": "./dist/index.js",
   "scripts": {
-    "dev": "tsc -p tsconfig.json && node --env-file-if-exists=../../.env --watch dist/index.js",
+    "dev": "tsc -p tsconfig.json && node --env-file=../../.env --watch dist/index.js",
     "build": "tsc -p tsconfig.json",
-    "start": "node --env-file-if-exists=../../.env dist/index.js",
-    "start:prod": "NODE_ENV=production pm2 start dist/index.js --name applymate-api --node-args=\"--env-file-if-exists=../../.env --max-old-space-size=256\" --max-memory-restart 300M --restart-delay 3000 --time",
+    "start": "node --env-file=../../.env dist/index.js",
+    "start:prod": "NODE_ENV=production pm2 start dist/index.js --name applymate-api --node-args=\"--env-file=../../.env --max-old-space-size=256\" --max-memory-restart 300M --restart-delay 3000 --time",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
