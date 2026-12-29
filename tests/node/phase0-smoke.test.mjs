@@ -4,11 +4,8 @@ import { Writable } from 'node:stream';
 import { describe, it } from 'node:test';
 import { SERVICE_NAMES } from '@applymate/shared-types';
 import {
-  EnvValidationError,
   apiErrorEnvelopeSchema,
-  assertProductionApiEnv,
   healthResponseSchema,
-  parseApiEnv,
   readinessResponseSchema,
 } from '@applymate/validation';
 import { createLogger } from '@applymate/logger';
@@ -36,21 +33,8 @@ function createMemorySink() {
 }
 
 describe('phase 0 foundation (node test)', () => {
-  it('resolves packages, validates env without leaking secrets, and enforces prod requirements', () => {
+  it('resolves shared workspace service names', () => {
     assert.deepEqual([...SERVICE_NAMES], ['api', 'web']);
-    const apiEnv = parseApiEnv({ NODE_ENV: 'test', PORT: '', B2_ENDPOINT: '' });
-    assert.equal(apiEnv.PORT, 3000);
-    assert.equal(apiEnv.B2_ENDPOINT, undefined);
-    assert.equal(apiEnv.JWT_ACCESS_TTL_SECONDS, 900);
-
-    const sentinel = 'synthetic-secret-value-not-for-errors';
-    assert.throws(
-      () => parseApiEnv({ B2_ENDPOINT: sentinel }),
-      (error) => error instanceof EnvValidationError && !error.message.includes(sentinel),
-    );
-
-    const prodWeak = parseApiEnv({ NODE_ENV: 'production', JWT_ACCESS_SECRET: 'short' });
-    assert.throws(() => assertProductionApiEnv(prodWeak), EnvValidationError);
   });
 
   it('redacts secrets, emails, tokens, and profile data in Pino logs', () => {

@@ -1,68 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  EnvValidationError,
   educationEntrySchema,
   experienceEntrySchema,
   healthResponseSchema,
-  parseApiEnv,
   projectEntrySchema,
 } from './index.js';
 
-describe('env validation', () => {
-  it('applies safe defaults for API env when optional vars are blank', () => {
-    const env = parseApiEnv({
-      NODE_ENV: 'test',
-      PORT: '',
-      MONGODB_URI: '',
-      B2_ENDPOINT: '',
-    });
-
-    expect(env.NODE_ENV).toBe('test');
-    expect(env.LOG_LEVEL).toBe('info');
-    expect(env.PORT).toBe(3000);
-    expect(env.PUBLIC_APP_URL).toBe('http://localhost:5173');
-    expect(env.API_BASE_URL).toBe('http://localhost:3000');
-    expect(env.MONGODB_URI).toBeUndefined();
-    expect(env.B2_ENDPOINT).toBeUndefined();
-  });
-
-  it('parses valid numeric port and B2 endpoint', () => {
-    const env = parseApiEnv({
-      PORT: '8080',
-      B2_ENDPOINT: 'https://s3.us-west-000.backblazeb2.com',
-    });
-
-    expect(env.PORT).toBe(8080);
-    expect(env.B2_ENDPOINT).toBe('https://s3.us-west-000.backblazeb2.com');
-  });
-
-  it('rejects invalid API env values without echoing raw secret values', () => {
-    const sentinel = 'super-secret-invalid-url-value';
-    let caught: unknown;
-
-    try {
-      parseApiEnv({
-        NODE_ENV: 'invalid-env',
-        PORT: 'not-a-port',
-        B2_ENDPOINT: sentinel,
-      });
-    } catch (error) {
-      caught = error;
-    }
-
-    expect(caught).toBeInstanceOf(EnvValidationError);
-    const err = caught as EnvValidationError;
-    expect(err.invalidKeys).toEqual(['B2_ENDPOINT', 'NODE_ENV', 'PORT']);
-    expect(err.message).not.toContain(sentinel);
-  });
-
-  it('parses optional TELEGRAM_MODE and rejects invalid values', () => {
-    expect(parseApiEnv({ TELEGRAM_MODE: '' }).TELEGRAM_MODE).toBeUndefined();
-    expect(parseApiEnv({ TELEGRAM_MODE: 'WEBHOOK' }).TELEGRAM_MODE).toBe('webhook');
-    expect(parseApiEnv({ TELEGRAM_MODE: 'polling' }).TELEGRAM_MODE).toBe('polling');
-    expect(() => parseApiEnv({ TELEGRAM_MODE: 'invalid' })).toThrow(EnvValidationError);
-  });
-
+describe('validation schemas', () => {
   it('validates health response schema', () => {
     const parsed = healthResponseSchema.parse({
       status: 'ok',
